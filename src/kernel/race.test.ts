@@ -17,7 +17,7 @@ describe("implicit race layout", () => {
     const race = track.race;
 
     expect(race).toBeDefined();
-    expect(race!.version).toBe(1);
+    expect(race!.version).toBe(2);
     expect(race!.layout.layout_id).toBe("main");
     expect(race!.layout.closed).toBe(true);
     expect(race!.layout.direction).toBe("forward");
@@ -26,7 +26,7 @@ describe("implicit race layout", () => {
     expect(race!.layout.points[0]).toEqual(race!.start_finish.position);
     expect(race!.start_finish.section_id).toBe("main");
     expect(race!.start_finish.fraction).toBe(0);
-    expect(race!.grid).toHaveLength(10);
+    expect(track.startGrid).toHaveLength(10);
     expect(race!.sectors).toHaveLength(4);
     expect(
       race!.sectors.map((sector) => [
@@ -76,6 +76,7 @@ describe("implicit race layout", () => {
     const report = validateBakedTrack(track);
 
     expect(track.race).toBeUndefined();
+    expect(track.startGrid).toBeUndefined();
     expect(track.warnings?.some((warning) => warning.includes("open"))).toBe(true);
     expect(report.ok).toBe(true);
     expect(
@@ -101,7 +102,7 @@ describe("implicit race layout", () => {
 
   it("rejects grid slots outside the road", () => {
     const track = structuredClone(bakeProject(loadProject(loopFixture)));
-    track.race!.grid[0]!.position = [1000, 0, 1000];
+    track.startGrid![0]!.position = [1000, 0, 1000];
 
     const report = validateBakedTrack(track);
 
@@ -118,8 +119,8 @@ describe("implicit race layout", () => {
 
   it("accepts ten grid slots and rejects more", () => {
     const track = structuredClone(bakeProject(loadProject(loopFixture)));
-    const template = track.race!.grid[0]!;
-    track.race!.grid = Array.from({ length: 11 }, (_, index) => ({
+    const template = track.startGrid![0]!;
+    track.startGrid = Array.from({ length: 11 }, (_, index) => ({
       ...template,
       name: `grid_${index}`,
     }));

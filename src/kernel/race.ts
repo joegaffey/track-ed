@@ -2,6 +2,7 @@ import type {
   Quat,
   RaceData,
   RaceGridSlot,
+  RaceLayout,
   RaceSector,
   Vec3,
 } from "../model/baked-track";
@@ -10,7 +11,7 @@ import { leftNormal } from "./math2";
 import type { Project } from "./project";
 import { sampleCenterline } from "./spline";
 
-export const RACE_DATA_VERSION = 1;
+export const RACE_DATA_VERSION = 2;
 
 const ROUTE_SPACING = 2;
 const GRID_SLOT_COUNT = 10;
@@ -35,6 +36,7 @@ export interface RaceValidationOptions {
 
 export interface RaceBuildResult {
   race?: RaceData;
+  startGrid: RaceGridSlot[];
   warnings: string[];
 }
 
@@ -150,6 +152,7 @@ export function buildRaceLayout(
   );
   if (!centerline) {
     return {
+      startGrid: [],
       warnings: [
         `Race layout omitted: spawn centreline "${project.spawn.centerline}" was not found.`,
       ],
@@ -157,6 +160,7 @@ export function buildRaceLayout(
   }
   if (!centerline.closed) {
     return {
+      startGrid: [],
       warnings: [
         `Race layout omitted: spawn centreline "${centerline.id}" is open.`,
       ],
@@ -171,6 +175,7 @@ export function buildRaceLayout(
   const total = centerlineLength(sampled, true);
   if (sampled.length < 3 || total <= 1e-9) {
     return {
+      startGrid: [],
       warnings: [
         `Race layout omitted: spawn centreline "${centerline.id}" has no usable route.`,
       ],
@@ -209,6 +214,7 @@ export function buildRaceLayout(
     start.tangent[1] * spawnSample.tangent[1];
   if (agreement <= 0) {
     return {
+      startGrid: [],
       warnings: [
         `Race layout omitted: spawn tangent on "${centerline.id}" opposes the centreline direction.`,
       ],
@@ -221,6 +227,7 @@ export function buildRaceLayout(
     z,
   ]);
   const startPosition = points[0]!;
+  const startGrid = buildGrid(project, route, samplers);
 
   const race: RaceData = {
     version: RACE_DATA_VERSION,
@@ -237,7 +244,6 @@ export function buildRaceLayout(
       position: [startPosition[0], startPosition[1], startPosition[2]],
       rotation_xyzw: quaternionFacing(start.tangent),
     },
-    grid: buildGrid(project, route, samplers),
     sectors: buildSectors(),
   };
 
@@ -246,11 +252,22 @@ export function buildRaceLayout(
   });
   if (errors.length > 0) {
     return {
+      startGrid: [],
       warnings: [`Race layout omitted: ${errors.join("; ")}`],
     };
   }
 
-  return { race, warnings: [] };
+  const gridErrors = validateStartGrid(startGrid, race.layout, {
+    asphaltHeightAt: samplers.asphaltHeightAt,
+  });
+  if (gridErrors.length > 0) {
+    return {
+      startGrid: [],
+      warnings: [`Start grid omitted: ${gridErrors.join("; ")}`],
+    };
+  }
+
+  return { race, startGrid, warnings: [] };
 }
 
 export function validateRaceData(
@@ -325,46 +342,6 @@ export function validateRaceData(
     errors.push("race start_finish position must match layout point 0");
   }
 
-  if (!Array.isArray(race.grid) || race.grid.length < 1 || race.grid.length > 10) {
-    errors.push("race grid must contain 1..10 slots");
-  } else {
-    for (let index = 0; index < race.grid.length; index += 1) {
-      const slot = race.grid[index]!;
-      if (typeof slot.name !== "string" || slot.name.length === 0) {
-        errors.push(`race grid slot ${index} must have a name`);
-      }
-      if (!isFiniteVec3(slot.position)) {
-        errors.push(`race grid slot ${index} position must be a finite vec3`);
-      }
-      if (!isFiniteQuat(slot.rotation_xyzw)) {
-        errors.push(`race grid slot ${index} rotation must be a finite quaternion`);
-      } else {
-        const [x, y, z, w] = slot.rotation_xyzw;
-        if (Math.abs(Math.hypot(x, y, z, w) - 1) > ROTATION_TOLERANCE) {
-          errors.push(`race grid slot ${index} rotation must be normalized`);
-        }
-      }
-      if (
-        isFiniteVec3(slot.position) &&
-        layout.points.length >= 3 &&
-        Number.isFinite(layout.half_width)
-      ) {
-        const nearest = routeDistanceTo(slot.position, layout.points);
-        if (nearest > layout.half_width + POSITION_TOLERANCE) {
-          errors.push(
-            `race grid slot ${index} is ${nearest} m from the route; max is ${layout.half_width} m`,
-          );
-        }
-        if (options.asphaltHeightAt) {
-          const asphalt = options.asphaltHeightAt(slot.position[0], slot.position[2]);
-          if (asphalt === null) {
-            errors.push(`race grid slot ${index} must lie on drivable asphalt`);
-          }
-        }
-      }
-    }
-  }
-
   if (!Array.isArray(race.sectors) || race.sectors.length === 0) {
     errors.push("race sectors must cover [0, 1]");
   } else {
@@ -405,6 +382,57 @@ export function validateRaceData(
       }
       if (options.asphaltHeightAt(point[0], point[2]) === null) {
         errors.push(`race layout point ${index} must lie on drivable asphalt`);
+      }
+    }
+  }
+
+  return errors;
+}
+
+export function validateStartGrid(
+  grid: RaceGridSlot[],
+  layout?: RaceLayout,
+  options: RaceValidationOptions = {},
+): string[] {
+  const errors: string[] = [];
+  if (!Array.isArray(grid) || grid.length < 1 || grid.length > 10) {
+    errors.push("start grid must contain 1..10 slots");
+    return errors;
+  }
+
+  for (let index = 0; index < grid.length; index += 1) {
+    const slot = grid[index]!;
+    if (typeof slot.name !== "string" || slot.name.length === 0) {
+      errors.push(`start grid slot ${index} must have a name`);
+    }
+    if (!isFiniteVec3(slot.position)) {
+      errors.push(`start grid slot ${index} position must be a finite vec3`);
+    }
+    if (!isFiniteQuat(slot.rotation_xyzw)) {
+      errors.push(`start grid slot ${index} rotation must be a finite quaternion`);
+    } else {
+      const [x, y, z, w] = slot.rotation_xyzw;
+      if (Math.abs(Math.hypot(x, y, z, w) - 1) > ROTATION_TOLERANCE) {
+        errors.push(`start grid slot ${index} rotation must be normalized`);
+      }
+    }
+    if (
+      isFiniteVec3(slot.position) &&
+      layout &&
+      layout.points.length >= 3 &&
+      Number.isFinite(layout.half_width)
+    ) {
+      const nearest = routeDistanceTo(slot.position, layout.points);
+      if (nearest > layout.half_width + POSITION_TOLERANCE) {
+        errors.push(
+          `start grid slot ${index} is ${nearest} m from the route; max is ${layout.half_width} m`,
+        );
+      }
+      if (options.asphaltHeightAt) {
+        const asphalt = options.asphaltHeightAt(slot.position[0], slot.position[2]);
+        if (asphalt === null) {
+          errors.push(`start grid slot ${index} must lie on drivable asphalt`);
+        }
       }
     }
   }

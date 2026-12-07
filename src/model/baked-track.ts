@@ -82,7 +82,6 @@ export interface RaceData {
   version: number;
   layout: RaceLayout;
   start_finish: RaceStartFinish;
-  grid: RaceGridSlot[];
   sectors: RaceSector[];
 }
 
@@ -97,6 +96,7 @@ export interface BakedTrack {
   racingLine?: LineGraph;
   props?: Prop[];
   race?: RaceData;
+  startGrid?: RaceGridSlot[];
   warnings?: string[];
   surfaces: Surface[];
   spawns: Spawn[];

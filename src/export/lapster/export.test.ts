@@ -67,7 +67,7 @@ describe("lapster-glb-track@5", () => {
     ]);
     expect(manifest.default_surface).toBe(0);
     expect(manifest.race).toBeDefined();
-    expect(manifest.race!.version).toBe(1);
+    expect(manifest.race!.version).toBe(2);
     expect(manifest.race!.layout.layout_id).toBe("main");
     expect(manifest.race!.layout.closed).toBe(true);
     expect(manifest.race!.layout.direction).toBe("forward");
@@ -76,8 +76,23 @@ describe("lapster-glb-track@5", () => {
     );
     expect(manifest.race!.start_finish.section_id).toBe("main");
     expect(manifest.race!.start_finish.fraction).toBe(0);
-    expect(manifest.race!.grid).toHaveLength(10);
     expect(manifest.race!.sectors).toHaveLength(4);
+    expect(manifest.start_grid).toHaveLength(10);
+  });
+
+  it("carries the start grid at the top level in order", () => {
+    const track = validTrack();
+    const manifest = exportLapsterGlbTrack(track).manifest;
+
+    expect(track.startGrid).toHaveLength(10);
+    expect(manifest.start_grid).toHaveLength(track.startGrid!.length);
+    manifest.start_grid!.forEach((slot, index) => {
+      const source = track.startGrid![index]!;
+      expect(slot.name).toBe(source.name);
+      expect(slot.position).toEqual(source.position);
+      expect(slot.rotation_xyzw).toEqual(source.rotation_xyzw);
+    });
+    expect((manifest.race as unknown as { grid?: unknown }).grid).toBeUndefined();
   });
 
   it("includes race only when the spawn section is closed", () => {
@@ -94,6 +109,7 @@ describe("lapster-glb-track@5", () => {
     const openBundle = exportLapsterGlbTrack(openTrack);
     expect(openBundle.manifest.schema).toBe("sim-track-glb-v2");
     expect(openBundle.manifest.race).toBeUndefined();
+    expect(openBundle.manifest.start_grid).toBeUndefined();
     expect(openBundle.files.map((file) => file.name)).toEqual([
       "track.glb",
       "track.json",
@@ -101,14 +117,18 @@ describe("lapster-glb-track@5", () => {
 
     const closedBundle = exportLapsterGlbTrack(validTrack());
     expect(closedBundle.manifest.race).toBeDefined();
+    expect(closedBundle.manifest.start_grid).toHaveLength(10);
     const closedManifest = JSON.parse(
       new TextDecoder().decode(closedBundle.files[1]!.bytes),
     ) as Record<string, unknown>;
     expect(closedManifest.race).toBeDefined();
+    expect((closedManifest.race as { grid?: unknown }).grid).toBeUndefined();
+    expect(closedManifest.start_grid).toHaveLength(10);
     const openManifest = JSON.parse(
       new TextDecoder().decode(openBundle.files[1]!.bytes),
     ) as Record<string, unknown>;
     expect(openManifest.race).toBeUndefined();
+    expect(openManifest.start_grid).toBeUndefined();
   });
 
   it("keeps the GLB geometry and racing line unchanged when race data is present", () => {
