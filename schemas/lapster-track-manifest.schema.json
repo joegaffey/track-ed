@@ -59,6 +59,13 @@
       "minimum": 0,
       "maximum": 65535
     },
+    "start_grid": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "$ref": "#/$defs/grid_slot"
+      }
+    },
     "race": {
       "$ref": "#/$defs/race"
     }
@@ -313,12 +320,11 @@
         "version",
         "layout",
         "start_finish",
-        "grid",
         "sectors"
       ],
       "properties": {
         "version": {
-          "const": 1
+          "const": 2
         },
         "layout": {
           "type": "object",
@@ -379,14 +385,6 @@
             "rotation_xyzw": {
               "$ref": "#/$defs/quat"
             }
-          }
-        },
-        "grid": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 10,
-          "items": {
-            "$ref": "#/$defs/grid_slot"
           }
         },
         "sectors": {

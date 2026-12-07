@@ -1,7 +1,7 @@
 import type { BakedTrack, Vec3 } from "../model/baked-track";
 import { sampleSurfaceHeight } from "./bake";
 import { WELD_EPSILON } from "./constants";
-import { validateRaceData } from "./race";
+import { validateRaceData, validateStartGrid } from "./race";
 import { analyzeSurfaceGraph, type TopologyReport } from "./topology";
 
 export type ViolationSeverity = "error" | "warning";
@@ -426,14 +426,21 @@ export function validateBakedTrack(track: BakedTrack): ValidationReport {
   for (const warning of track.warnings ?? []) {
     addWarning(violations, "RC1", warning);
   }
+  const asphalt = track.surfaces.find((surface) => surface.name === "asphalt");
+  const asphaltId = asphalt?.id ?? 0;
+  const asphaltHeightAt = (x: number, z: number): number | null =>
+    sampleSurfaceHeight(graph, x, z, asphaltId);
   if (track.race) {
-    const asphalt = track.surfaces.find((surface) => surface.name === "asphalt");
-    const asphaltId = asphalt?.id ?? 0;
-    const raceErrors = validateRaceData(track.race, {
-      asphaltHeightAt: (x, z) =>
-        sampleSurfaceHeight(graph, x, z, asphaltId),
-    });
+    const raceErrors = validateRaceData(track.race, { asphaltHeightAt });
     for (const message of raceErrors) {
+      addError(violations, "RC1", message);
+    }
+  }
+  if (track.startGrid) {
+    const gridErrors = validateStartGrid(track.startGrid, track.race?.layout, {
+      asphaltHeightAt,
+    });
+    for (const message of gridErrors) {
       addError(violations, "RC1", message);
     }
   }

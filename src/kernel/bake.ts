@@ -764,6 +764,7 @@ function finishTrack(
     ...(racingLine ? { racingLine } : {}),
     ...(props ? { props } : {}),
     ...(raceResult.race ? { race: raceResult.race } : {}),
+    ...(raceResult.startGrid.length > 0 ? { startGrid: raceResult.startGrid } : {}),
     ...(raceResult.warnings.length > 0 ? { warnings: raceResult.warnings } : {}),
     surfaces,
     spawns: [spawn],

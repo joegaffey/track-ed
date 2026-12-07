@@ -21,6 +21,12 @@ export interface LapsterSpawn {
   rotation_xyzw: Quat;
 }
 
+export interface LapsterStartGridSlot {
+  name: string;
+  position: Vec3;
+  rotation_xyzw: Quat;
+}
+
 export interface LapsterVisual {
   glb: string;
   include: string[];
@@ -46,6 +52,7 @@ export interface LapsterManifest {
   collision: LapsterCollision;
   surfaces: LapsterSurface[];
   default_surface: number;
+  start_grid?: LapsterStartGridSlot[];
   race?: RaceData;
 }
 
@@ -76,16 +83,6 @@ function mapRace(race: RaceData): RaceData {
         race.start_finish.rotation_xyzw[3],
       ],
     },
-    grid: race.grid.map((slot) => ({
-      name: slot.name,
-      position: [slot.position[0], slot.position[1], slot.position[2]],
-      rotation_xyzw: [
-        slot.rotation_xyzw[0],
-        slot.rotation_xyzw[1],
-        slot.rotation_xyzw[2],
-        slot.rotation_xyzw[3],
-      ],
-    })),
     sectors: race.sectors.map((sector) => ({
       name: sector.name,
       start_fraction: sector.start_fraction,
@@ -162,6 +159,18 @@ export function buildLapsterManifest(track: BakedTrack): LapsterManifest {
       position: [camera.position[0], camera.position[1], camera.position[2]],
       target: [camera.target[0], camera.target[1], camera.target[2]],
       fov_y: camera.fovY,
+    }));
+  }
+  if (track.startGrid && track.startGrid.length > 0) {
+    manifest.start_grid = track.startGrid.map((slot) => ({
+      name: slot.name,
+      position: [slot.position[0], slot.position[1], slot.position[2]],
+      rotation_xyzw: [
+        slot.rotation_xyzw[0],
+        slot.rotation_xyzw[1],
+        slot.rotation_xyzw[2],
+        slot.rotation_xyzw[3],
+      ],
     }));
   }
   if (track.race) {
