@@ -5,6 +5,16 @@ import {
   coniferTone,
   coniferTrunk,
 } from "../../kernel/conifer";
+import {
+  ARMCO_MODULE_LENGTH,
+  FENCE_HEIGHT,
+  FENCE_MODULE_LENGTH,
+  buildArmcoBeamGeometry,
+  buildArmcoPostGeometry,
+  buildFencePostGeometry,
+  buildFenceSpanGeometry,
+  type StructureMesh,
+} from "../../kernel/roadside-structures";
 
 const SURFACE_COLORS: Record<string, [number, number, number]> = {
   asphalt: [0.045, 0.045, 0.05],
@@ -39,6 +49,9 @@ const OUTLINE_MATERIALS = new Set([
   "concrete",
   "tire_blue",
   "tire_white",
+  "armco_beam",
+  "armco_post",
+  "fence_frame",
 ]);
 
 const NO_OUTLINE_MATERIALS = new Set([
@@ -47,6 +60,7 @@ const NO_OUTLINE_MATERIALS = new Set([
   "tree_foliage_deep",
   "tree_foliage_light",
   "tree_foliage_gold",
+  "fence_mesh",
 ]);
 
 // Ported from Lapster's procedural prop materials and dimensions
@@ -60,6 +74,10 @@ const PROP_COLORS: Record<string, [number, number, number]> = {
   prop_tire_blue: [0.133, 0.333, 0.667],
   prop_tire_white: [0.867, 0.867, 0.867],
   prop_block: [0.667, 0.667, 0.667],
+  prop_armco_beam: [0.68, 0.72, 0.74],
+  prop_armco_post: [0.5, 0.54, 0.56],
+  prop_fence_frame: [0.48, 0.53, 0.52],
+  prop_fence_mesh: [0.4, 0.45, 0.44],
 };
 
 const PROP_MATERIAL_NAME: Record<string, string> = {
@@ -71,6 +89,10 @@ const PROP_MATERIAL_NAME: Record<string, string> = {
   prop_tire_blue: "tire_blue",
   prop_tire_white: "tire_white",
   prop_block: "concrete",
+  prop_armco_beam: "armco_beam",
+  prop_armco_post: "armco_post",
+  prop_fence_frame: "fence_frame",
+  prop_fence_mesh: "fence_mesh",
 };
 
 const LAPSTER_BLOCK_HALF: Vec3 = [0.3, 0.4, 0.9];
@@ -281,6 +303,23 @@ function appendPropGeometry(
     }
     return buffers;
   };
+  const appendStructure = (mesh: StructureMesh, buffers: PropBuffers): void => {
+    const base = buffers.positions.length;
+    for (const local of mesh.positions) {
+      const rotated = rotateByQuat(
+        [local[0] * scale, local[1] * scale, local[2] * scale],
+        quaternion,
+      );
+      buffers.positions.push([
+        rotated[0] + position[0],
+        rotated[1] + position[1],
+        rotated[2] + position[2],
+      ]);
+    }
+    for (const index of mesh.indices) {
+      buffers.indices.push(base + index);
+    }
+  };
 
   if (prop.kind === "tree") {
     const variant = propHash(prop.id, 0x4);
@@ -339,6 +378,19 @@ function appendPropGeometry(
         position[1],
       );
     }
+  } else if (prop.kind === "armco") {
+    appendStructure(
+      buildArmcoBeamGeometry(prop.span ?? ARMCO_MODULE_LENGTH),
+      material("prop_armco_beam"),
+    );
+  } else if (prop.kind === "armco_post") {
+    appendStructure(buildArmcoPostGeometry(), material("prop_armco_post"));
+  } else if (prop.kind === "fence") {
+    const fence = buildFenceSpanGeometry(prop.span ?? FENCE_MODULE_LENGTH);
+    appendStructure(fence.frame, material("prop_fence_frame"));
+    appendStructure(fence.mesh, material("prop_fence_mesh"));
+  } else if (prop.kind === "fence_post") {
+    appendStructure(buildFencePostGeometry(), material("prop_fence_frame"));
   } else {
     const block = material("prop_block");
     addBox(
@@ -357,6 +409,9 @@ function appendPropGeometry(
   }
 
   if (prop.collision) {
+    if (prop.kind === "armco_post" || prop.kind === "fence_post") {
+      return;
+    }
     if (prop.kind === "tree") {
       const variant = propHash(prop.id, 0x4);
       const treeScale = CONIFER_SIZE * scale;
@@ -378,7 +433,19 @@ function appendPropGeometry(
       const size: Vec3 =
         prop.kind === "tyre"
           ? [0.8 * scale, 0.9 * scale, 0.8 * scale]
-          : [0.6 * scale, 0.8 * scale, 1.8 * scale];
+          : prop.kind === "armco"
+            ? [
+                0.34 * scale,
+                0.84 * scale,
+                (prop.span ?? ARMCO_MODULE_LENGTH) * scale,
+              ]
+            : prop.kind === "fence"
+              ? [
+                  0.16 * scale,
+                  (FENCE_HEIGHT + 0.1) * scale,
+                  (prop.span ?? FENCE_MODULE_LENGTH) * scale,
+                ]
+              : [0.6 * scale, 0.8 * scale, 1.8 * scale];
       addBox(
         collision.positions,
         collision.indices,

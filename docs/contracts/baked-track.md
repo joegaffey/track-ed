@@ -70,7 +70,14 @@ interface Camera {
   fovY: number;
 }
 
-type PropKind = "tree" | "tyre" | "block";
+type PropKind =
+  | "tree"
+  | "tyre"
+  | "block"
+  | "armco"
+  | "armco_post"
+  | "fence"
+  | "fence_post";
 
 interface Prop {
   id: string;
@@ -78,6 +85,7 @@ interface Prop {
   position: Vec3;
   rotation: Quat;
   scale: number;
+  span?: number;
   collision: boolean;
 }
 

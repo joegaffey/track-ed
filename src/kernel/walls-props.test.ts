@@ -456,6 +456,94 @@ describe("walls and prop runs", () => {
     ).toBe(true);
   });
 
+  it("joins armco and fence spans at shared posts along curved runs", () => {
+    const project = parse({
+      schema: "track-ed/project@5",
+      name: "Armco and fence",
+      generator: "track-ed test",
+      road: { halfWidth: 5, shoulderHalfWidth: 8 },
+      terrain: { margin: 20, mode: "conform" },
+      spawn: { centerline: "road", fraction: 0.2, lateral: 0 },
+      cameras: [],
+      sections: [
+        {
+          id: "road",
+          closed: false,
+          points: [
+            { id: "p0", position: [0, 0] },
+            { id: "p1", position: [50, 0] },
+            { id: "p2", position: [80, 25] },
+          ],
+          roadside: [
+            {
+              id: "road:armco",
+              side: "left",
+              offset: 6,
+              runs: [{ kind: "armco", start: 0.1, length: 0.6 }],
+            },
+            {
+              id: "road:fence",
+              side: "right",
+              offset: 6.5,
+              runs: [{ kind: "fence", start: 0.1, length: 0.5 }],
+            },
+          ],
+        },
+      ],
+    });
+    const track = bakeProject(project);
+    const armco = track.props!.filter((prop) => prop.kind === "armco");
+    const armcoPosts = track.props!.filter(
+      (prop) => prop.kind === "armco_post",
+    );
+    const fence = track.props!.filter((prop) => prop.kind === "fence");
+    const fencePosts = track.props!.filter(
+      (prop) => prop.kind === "fence_post",
+    );
+    expect(armco.length).toBeGreaterThan(10);
+    expect(armcoPosts.length).toBe(armco.length + 1);
+    expect(fence.length).toBeGreaterThan(10);
+    expect(fencePosts.length).toBe(fence.length + 1);
+    expect(armco.every((prop) => prop.collision)).toBe(true);
+    expect(fence.every((prop) => prop.collision)).toBe(true);
+    expect(armcoPosts.every((prop) => !prop.collision)).toBe(true);
+    expect(fencePosts.every((prop) => !prop.collision)).toBe(true);
+    const seamCheck = (
+      spans: typeof armco,
+      posts: typeof armcoPosts,
+    ): void => {
+      const postKeys = new Set(
+        posts.map(
+          (post) =>
+            `${post.position[0].toFixed(4)}:${post.position[2].toFixed(4)}`,
+        ),
+      );
+      for (const span of spans) {
+        expect(span.span).toBeDefined();
+        const [qx, qy] = span.rotation;
+        const sinYaw = 2 * qy * span.rotation[3];
+        const cosYaw = 1 - 2 * qy * qy;
+        expect(Math.abs(qx)).toBeLessThan(1e-9);
+        for (const direction of [-1, 1]) {
+          const half = (span.span! * direction) / 2;
+          const x = span.position[0] + half * sinYaw;
+          const z = span.position[2] + half * cosYaw;
+          expect(postKeys.has(`${x.toFixed(4)}:${z.toFixed(4)}`)).toBe(true);
+        }
+      }
+    };
+    seamCheck(armco, armcoPosts);
+    seamCheck(fence, fencePosts);
+    const armcoSpanLengths = new Set(
+      armco.map((prop) => prop.span!.toFixed(3)),
+    );
+    expect(armcoSpanLengths.size).toBeGreaterThan(1);
+    const fenceSpanLengths = new Set(
+      fence.map((prop) => prop.span!.toFixed(3)),
+    );
+    expect(fenceSpanLengths.size).toBeGreaterThan(1);
+  });
+
   it("allows prop runs to opt out of collision", () => {
     const value = structuredClone(wallsPropsFixture) as unknown as {
       sections: Array<{

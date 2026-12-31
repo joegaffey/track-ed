@@ -95,6 +95,48 @@ describe("lapster-glb-track@5", () => {
     expect((manifest.race as unknown as { grid?: unknown }).grid).toBeUndefined();
   });
 
+  it("exports armco and mesh fence prop nodes", () => {
+    const value = structuredClone(wallsPropsFixture) as unknown as {
+      sections: Array<{
+        roadside: Array<{
+          id?: string;
+          side?: string;
+          offset?: number;
+          runs: Array<Record<string, unknown>>;
+        }>;
+      }>;
+    };
+    value.sections[0]!.roadside.push({
+      id: "loop:structures",
+      side: "left",
+      offset: 10,
+      runs: [
+        { kind: "armco", start: 0.1, length: 0.1 },
+        { kind: "fence", start: 0.3, length: 0.1 },
+      ],
+    });
+    const parsed = parseProject(value);
+    expect(parsed.issues).toEqual([]);
+    const bundle = exportLapsterGlbTrack(bakeProject(parsed.project!));
+    const glb = bundle.files.find((file) => file.name === "track.glb")!.bytes;
+    const json = readJsonChunk(glb);
+    const nodeNames = (json.nodes as Array<{ name: string }>).map(
+      (node) => node.name,
+    );
+    expect(nodeNames).toContain("prop_armco_beam");
+    expect(nodeNames).toContain("prop_armco_post");
+    expect(nodeNames).toContain("prop_fence_frame");
+    expect(nodeNames).toContain("prop_fence_mesh");
+    expect(nodeNames).toContain("col_prop");
+    const materialNames = (
+      json.materials as Array<{ name: string }>
+    ).map((material) => material.name);
+    expect(materialNames).toContain("armco_beam");
+    expect(materialNames).toContain("armco_post");
+    expect(materialNames).toContain("fence_frame");
+    expect(materialNames).toContain("fence_mesh");
+  });
+
   it("includes race only when the spawn section is closed", () => {
     const openValue = structuredClone(branch30) as {
       spawn: { centerline: string; fraction: number; lateral: number };

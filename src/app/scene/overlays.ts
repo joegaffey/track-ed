@@ -10,6 +10,15 @@ import {
   coniferTrunk,
   type ConiferTone,
 } from "../../kernel/conifer";
+import {
+  ARMCO_MODULE_LENGTH,
+  FENCE_MODULE_LENGTH,
+  buildArmcoBeamGeometry,
+  buildArmcoPostGeometry,
+  buildFencePostGeometry,
+  buildFenceSpanGeometry,
+  type StructureMesh,
+} from "../../kernel/roadside-structures";
 import type {
   CentrelineOverlayData,
   SceneState,
@@ -484,6 +493,40 @@ export function buildProps(state: SceneState): void {
       }
     } else if (prop.kind === "block") {
       addMesh(new THREE.BoxGeometry(0.6, 0.8, 1.8), 0.4, 0xaaaaaa);
+    } else {
+      const addStructure = (data: StructureMesh, color: number): void => {
+        const positions = new Float32Array(data.positions.length * 3);
+        for (let index = 0; index < data.positions.length; index += 1) {
+          const point = data.positions[index]!;
+          positions[index * 3] = point[0];
+          positions[index * 3 + 1] = point[1];
+          positions[index * 3 + 2] = point[2];
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute(
+          "position",
+          new THREE.BufferAttribute(positions, 3),
+        );
+        geometry.setIndex(
+          new THREE.BufferAttribute(new Uint32Array(data.indices), 1),
+        );
+        geometry.computeVertexNormals();
+        addMesh(geometry, 0, color);
+      };
+      if (prop.kind === "armco") {
+        addStructure(
+          buildArmcoBeamGeometry(prop.span ?? ARMCO_MODULE_LENGTH),
+          0xaab3b8,
+        );
+      } else if (prop.kind === "armco_post") {
+        addStructure(buildArmcoPostGeometry(), 0x80898e);
+      } else if (prop.kind === "fence") {
+        const fence = buildFenceSpanGeometry(prop.span ?? FENCE_MODULE_LENGTH);
+        addStructure(fence.frame, 0x7a8885);
+        addStructure(fence.mesh, 0x66726f);
+      } else {
+        addStructure(buildFencePostGeometry(), 0x7a8885);
+      }
     }
     group.add(propGroup);
   }

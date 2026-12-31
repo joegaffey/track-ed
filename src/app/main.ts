@@ -137,6 +137,8 @@ app.innerHTML = `
           <button class="edit-button active" id="roadside-kind-tree" type="button">Trees</button>
           <button class="edit-button" id="roadside-kind-tyre" type="button">Tyres</button>
           <button class="edit-button" id="roadside-kind-block" type="button">Blocks</button>
+          <button class="edit-button" id="roadside-kind-armco" type="button">Armco</button>
+          <button class="edit-button" id="roadside-kind-fence" type="button">Fence</button>
         </div>
         <div class="edit-field" id="roadside-run-property-field" hidden>
           <label for="roadside-run-property" id="roadside-run-property-label">run property</label>
@@ -328,6 +330,8 @@ const roadsideKindButtons: Array<
   [document.querySelector<HTMLButtonElement>("#roadside-kind-tree")!, "tree"],
   [document.querySelector<HTMLButtonElement>("#roadside-kind-tyre")!, "tyre"],
   [document.querySelector<HTMLButtonElement>("#roadside-kind-block")!, "block"],
+  [document.querySelector<HTMLButtonElement>("#roadside-kind-armco")!, "armco"],
+  [document.querySelector<HTMLButtonElement>("#roadside-kind-fence")!, "fence"],
 ];
 const modeTerrainButton =
   document.querySelector<HTMLButtonElement>("#mode-terrain")!;
@@ -1014,6 +1018,7 @@ function overlayProps(track: BakedTrack): PropOverlayData[] {
     position: prop.position,
     rotation: prop.rotation,
     scale: prop.scale,
+    ...(prop.span !== undefined ? { span: prop.span } : {}),
     selected: false,
   }));
 }

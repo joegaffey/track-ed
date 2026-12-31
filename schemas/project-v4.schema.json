@@ -483,7 +483,9 @@
           "enum": [
             "tree",
             "tyre",
-            "block"
+            "block",
+            "armco",
+            "fence"
           ]
         },
         "side": {

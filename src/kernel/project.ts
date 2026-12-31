@@ -91,7 +91,7 @@ export interface ProjectWallSpan {
   offset?: number;
 }
 
-export type ProjectPropKind = "tree" | "tyre" | "block";
+export type ProjectPropKind = "tree" | "tyre" | "block" | "armco" | "fence";
 
 export interface ProjectPropSpan {
   kind: ProjectPropKind;
@@ -108,7 +108,9 @@ export type ProjectRoadsideKind =
   | "wall"
   | "tree"
   | "tyre"
-  | "block";
+  | "block"
+  | "armco"
+  | "fence";
 
 export interface ProjectKerbRoadsideRun {
   kind: "kerb";
@@ -925,10 +927,10 @@ function parsePropSpan(
     issues,
   );
   const kind = readString(object.kind, `${path}.kind`, issues);
-  if (kind !== null && !["tree", "tyre", "block"].includes(kind)) {
+  if (kind !== null && !["tree", "tyre", "block", "armco", "fence"].includes(kind)) {
     issues.push({
       path: `${path}.kind`,
-      message: 'must be "tree", "tyre", or "block"',
+      message: 'must be "tree", "tyre", "block", "armco", or "fence"',
     });
   }
   const side = readString(object.side, `${path}.side`, issues);
@@ -960,7 +962,7 @@ function parsePropSpan(
   }
   if (
     kind === null ||
-    !["tree", "tyre", "block"].includes(kind) ||
+    !["tree", "tyre", "block", "armco", "fence"].includes(kind) ||
     side === null ||
     (side !== "left" && side !== "right") ||
     start === null ||
@@ -1028,11 +1030,11 @@ function parseRoadsideRun(
   const kind = readString(object.kind, `${path}.kind`, issues);
   if (
     kind !== null &&
-    !["kerb", "wall", "tree", "tyre", "block"].includes(kind)
+    !["kerb", "wall", "tree", "tyre", "block", "armco", "fence"].includes(kind)
   ) {
     issues.push({
       path: `${path}.kind`,
-      message: 'must be "kerb", "wall", "tree", "tyre", or "block"',
+      message: 'must be "kerb", "wall", "tree", "tyre", "block", "armco", or "fence"',
     });
   }
   const start = readNumber(object.start, `${path}.start`, issues);
@@ -1093,7 +1095,13 @@ function parseRoadsideRun(
     };
   }
 
-  if (kind === "tree" || kind === "tyre" || kind === "block") {
+  if (
+    kind === "tree" ||
+    kind === "tyre" ||
+    kind === "block" ||
+    kind === "armco" ||
+    kind === "fence"
+  ) {
     rejectUnknownKeys(
       object,
       ["kind", "start", "length", "outwardOffset", "spacing", "collision"],

@@ -92,6 +92,7 @@ export interface PropOverlayData {
   position: Vec3;
   rotation: Quat;
   scale: number;
+  span?: number;
   selected: boolean;
 }
 

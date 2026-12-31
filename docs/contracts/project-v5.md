@@ -76,7 +76,7 @@ The executable schema is `schemas/project-v5.schema.json`.
 
 Common:
 
-- `kind` — `kerb`, `wall`, `tree`, `tyre`, or `block`.
+- `kind` — `kerb`, `wall`, `tree`, `tyre`, `block`, `armco`, or `fence`.
 - `start` — forward section-local arc fraction in `[0, 1)`.
 - `length` — forward arc fraction greater than zero.
 
@@ -87,7 +87,7 @@ Surface runs:
 Instance runs:
 
 - `outwardOffset?` — non-negative distance from the spline reference line to the instance centre.
-- On fixed kerb splines, the defaults are: tree `7 m`, tyre `0.8 m`, block `4 m`.
+- On fixed kerb splines, the defaults are: tree `7 m`, tyre `0.8 m`, block `4 m`, armco `0.6 m`, fence `1 m`.
 - On free splines, the default is `0 m`.
 
 Kerb:
@@ -115,7 +115,7 @@ Instances:
 - Kerbs and walls use the declared `kerb_*` and `wall` surfaces. Their profiles extend outward from the spline reference line.
 - Kerbs on the same side are suppressed where a wall run overlaps them, even if the wall is on another spline.
 - A wall on a fixed kerb spline starts exactly at the tarmac edge and extends outward.
-- Tree, tyre, and block instances are expanded deterministically along the spline with terrain-sampled bases, spacing, jitter, and tangent-facing rotation.
+- Tree, tyre, block, armco, and fence instances are expanded deterministically along the spline with terrain-sampled bases, spacing, and tangent-facing rotation. Armco and fence runs expand into posts at the authored span ends and spaced stations with straight spans between them; each span is oriented and sized to the chord between adjacent posts so curved runs meet at the posts without gaps or overlaps. Trees and small props keep deterministic jitter.
 - Blocks remain equal-sized and evenly spaced with a gap.
 - Tree collision is trunk-only; canopies are visual-only.
 - Props MUST NOT alter the welded ground surface graph.
@@ -124,9 +124,11 @@ Instances:
 
 - Fixed kerb spline offset: `road.halfWidth`.
 - Free block spline offset: `9 m`.
+- Free armco spline offset: `5.6 m`.
+- Free fence spline offset: `6 m`.
 - Free tyre spline offset: `5.8 m`.
 - Free tree spline offset: `12 m`.
-- Spacing: tree `4.5 m`, tyre `0.8 m`, block `2.4 m`.
+- Spacing: tree `4.5 m`, tyre `0.8 m`, block `2.4 m`, armco `2 m`, fence `3 m`.
 
 ## Migration
 

@@ -38,7 +38,14 @@ export interface Camera {
   fovY: number;
 }
 
-export type PropKind = "tree" | "tyre" | "block";
+export type PropKind =
+  | "tree"
+  | "tyre"
+  | "block"
+  | "armco"
+  | "armco_post"
+  | "fence"
+  | "fence_post";
 
 export interface Prop {
   id: string;
@@ -46,6 +53,7 @@ export interface Prop {
   position: Vec3;
   rotation: Quat;
   scale: number;
+  span?: number;
   collision: boolean;
 }
 

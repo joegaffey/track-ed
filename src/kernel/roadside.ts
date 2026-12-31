@@ -1,4 +1,5 @@
 import type { Project } from "./project";
+import { ARMCO_MODULE_LENGTH, FENCE_MODULE_LENGTH } from "./roadside-structures";
 
 export const KERB_WIDTH = 0.8;
 export const DEFAULT_KERB_FLAT_HEIGHT = 0.06;
@@ -11,29 +12,35 @@ export const DEFAULT_WALL_HEIGHT = 1;
 export const DEFAULT_WALL_OFFSET = 0;
 export const WALL_SAMPLE_SPACING = 2;
 
-export const DEFAULT_PROP_OFFSETS: Record<"tree" | "tyre" | "block", number> = {
+export const DEFAULT_PROP_OFFSETS: Record<RoadsideInstanceKind, number> = {
   tree: 4.5,
   tyre: 0.8,
   block: 1,
+  armco: 0.6,
+  fence: 0.9,
 };
-export const DEFAULT_PROP_SPACING: Record<"tree" | "tyre" | "block", number> = {
+export const DEFAULT_PROP_SPACING: Record<RoadsideInstanceKind, number> = {
   tree: 4.5,
   tyre: 0.8,
   block: 2.4,
+  armco: ARMCO_MODULE_LENGTH,
+  fence: FENCE_MODULE_LENGTH,
 };
 
 export const DEFAULT_PROP_CENTERLINE_OFFSETS: Record<
-  "tree" | "tyre" | "block",
+  RoadsideInstanceKind,
   number
 > = {
   tree: 12,
   tyre: 5.8,
   block: 9,
+  armco: 5.6,
+  fence: 6,
 };
 
 export type RoadsideSide = "left" | "right";
 export type RoadsideSurfaceKind = "kerb" | "wall";
-export type RoadsideInstanceKind = "tree" | "tyre" | "block";
+export type RoadsideInstanceKind = "tree" | "tyre" | "block" | "armco" | "fence";
 export type RoadsideKind = RoadsideSurfaceKind | RoadsideInstanceKind;
 export type RoadsideCollision = "solid" | "none";
 

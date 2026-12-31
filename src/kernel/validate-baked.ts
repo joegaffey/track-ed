@@ -401,7 +401,17 @@ export function validateBakedTrack(track: BakedTrack): ValidationReport {
     } else {
       propIds.add(prop.id);
     }
-    if (!["tree", "tyre", "block"].includes(prop.kind)) {
+    if (
+      ![
+        "tree",
+        "tyre",
+        "block",
+        "armco",
+        "armco_post",
+        "fence",
+        "fence_post",
+      ].includes(prop.kind)
+    ) {
       addError(violations, "P1", `prop "${prop.id}" has an invalid kind`);
     }
     if (!isFiniteVec3(prop.position)) {

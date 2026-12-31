@@ -629,6 +629,75 @@ function bakeProps(
       const sideSign = run.side === "left" ? 1 : -1;
       const start = leg.start * total;
       const end = (leg.start + leg.length) * total;
+      if (run.kind === "armco" || run.kind === "fence") {
+        const runLength = end - start;
+        const count = Math.max(
+          1,
+          Math.round(runLength / Math.max(spacing, 1e-6)),
+        );
+        const step = runLength / count;
+        const yawFlip =
+          run.kind === "armco" && run.side === "right" ? Math.PI : 0;
+        const stations: Array<{ x: number; z: number; y: number; tangent: Vec2 }> = [];
+        for (let station = 0; station <= count; station += 1) {
+          const sample = sampleAtDistance(
+            sampled,
+            section.closed,
+            start + station * step,
+          );
+          if (!sample) {
+            continue;
+          }
+          const binormal = leftNormal(sample.tangent);
+          const offset = scale2(binormal, sideSign * offsetDistance);
+          const x = sample.position[0] + offset[0];
+          const z = sample.position[1] + offset[1];
+          stations.push({
+            x,
+            z,
+            y: heightAt(x, z) ?? 0,
+            tangent: sample.tangent,
+          });
+        }
+        for (let index = 0; index < stations.length; index += 1) {
+          const station = stations[index]!;
+          const yaw =
+            Math.atan2(station.tangent[0], station.tangent[1]) + yawFlip;
+          props.push({
+            id: `${run.id}:${legIndex}:post:${index}`,
+            kind: run.kind === "armco" ? "armco_post" : "fence_post",
+            position: [station.x, station.y, station.z],
+            rotation: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] as Quat,
+            scale: 1,
+            collision: false,
+          });
+        }
+        for (let index = 0; index < stations.length - 1; index += 1) {
+          const from = stations[index]!;
+          const to = stations[index + 1]!;
+          const dx = to.x - from.x;
+          const dz = to.z - from.z;
+          const span = Math.hypot(dx, dz);
+          if (span <= 1e-6) {
+            continue;
+          }
+          const yaw = Math.atan2(dx, dz) + yawFlip;
+          props.push({
+            id: `${run.id}:${legIndex}:${index}`,
+            kind: run.kind,
+            position: [
+              (from.x + to.x) / 2,
+              (from.y + to.y) / 2,
+              (from.z + to.z) / 2,
+            ],
+            rotation: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] as Quat,
+            scale: 1,
+            span,
+            collision: run.collision === "solid",
+          });
+        }
+        continue;
+      }
       let distance = start + spacing / 2;
       let index = 0;
       while (distance < end - 1e-9 && index < 10000) {
