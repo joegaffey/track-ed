@@ -6,8 +6,39 @@
     <meta name="color-scheme" content="dark" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>track-ed</title>
+    <style>
+      #app-loading {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: grid;
+        place-content: center;
+        gap: 12px;
+        justify-items: center;
+        background: #10151d;
+        color: #d8e0ea;
+        font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      #app-loading .spinner {
+        width: 26px;
+        height: 26px;
+        border: 3px solid #2b3442;
+        border-top-color: #67e8f9;
+        border-radius: 50%;
+        animation: app-loading-spin 800ms linear infinite;
+      }
+      @keyframes app-loading-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="app-loading" role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <span>Loading track…</span>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/app/main.ts"></script>
   </body>

@@ -1,4 +1,4 @@
-import type { Bounds, SurfaceGraph, Vec3 } from "../model/baked-track";
+import type { SurfaceGraph, Vec3 } from "../model/baked-track";
 import { BakeError } from "./bake-error";
 import {
   offsetPolyline,
@@ -9,10 +9,6 @@ import { MeshBuilder } from "./mesh";
 import { leftNormal, normalize2, scale2, sub2 } from "./math2";
 import type { Project, ProjectCenterline, ProjectKerbSpan } from "./project";
 import { fractionAtControlPoint, sampleCenterline } from "./spline";
-import {
-  buildPointTerrainSampler,
-  rawTerrainHeight,
-} from "./terrain";
 import {
   KERB_RED_SURFACE,
   KERB_WHITE_SURFACE,
@@ -45,6 +41,8 @@ export {
   DEFAULT_PROP_CENTERLINE_OFFSETS,
 } from "./roadside";
 
+export type GroundHeight = (x: number, z: number) => number;
+
 interface Station {
   inner: Vec2;
   outer: Vec2;
@@ -57,23 +55,6 @@ interface Segment {
   start: Station;
   end: Station;
   side: 1 | -1;
-}
-
-function terrainHeightAt(
-  project: Project,
-  bounds: Bounds,
-): (point: Vec2) => number {
-  if (project.terrain.mode !== "follow") {
-    return () => 0;
-  }
-  if (project.terrain.points && project.terrain.points.length > 0) {
-    return buildPointTerrainSampler(project.terrain.points, bounds);
-  }
-  if (project.terrain.elevation) {
-    const elevation = project.terrain.elevation;
-    return (point) => rawTerrainHeight(elevation, point);
-  }
-  return () => 0;
 }
 
 function slicePolyline(
@@ -197,13 +178,13 @@ function sliceSpanPolyline(
 
 function stationsForSpan(
   project: Project,
-  bounds: Bounds,
   section: ProjectCenterline,
   sideName: "left" | "right",
   start: number,
   length: number,
   innerDistance: number,
   outerDistance: number,
+  heightAt: GroundHeight,
   spacing = KERB_SAMPLE_SPACING,
 ): Station[] {
   const sampled = sampleCenterline(section.points as Vec2[], section.closed, section.spline);
@@ -243,7 +224,6 @@ function stationsForSpan(
     );
   }
 
-  const heightAt = terrainHeightAt(project, bounds);
   const stations: Station[] = [];
   let distance = 0;
   for (let index = 0; index < points.length; index += 1) {
@@ -255,8 +235,8 @@ function stationsForSpan(
     stations.push({
       inner: inner[index]!,
       outer: outer[index]!,
-      innerBaseY: heightAt(inner[index]!),
-      outerBaseY: heightAt(outer[index]!),
+      innerBaseY: heightAt(inner[index]![0], inner[index]![1]),
+      outerBaseY: heightAt(outer[index]![0], outer[index]![1]),
       distance,
     });
   }
@@ -620,7 +600,7 @@ function buildWallRun(
 
 export function buildWallGraph(
   project: Project,
-  bounds: Bounds,
+  heightAt: GroundHeight,
 ): SurfaceGraph | undefined {
   const runs = roadsideRunsFromProject(project).filter(
     (run): run is RoadsideSurfaceRun =>
@@ -648,13 +628,13 @@ export function buildWallGraph(
       }
       const stations = stationsForSpan(
         project,
-        bounds,
         section,
         run.side,
         leg.start,
         leg.length,
         run.offset,
         run.offset + profile.width,
+        heightAt,
         WALL_SAMPLE_SPACING,
       );
       if (stations.length < 2) {
@@ -675,7 +655,7 @@ export function buildWallGraph(
 
 export function buildKerbGraph(
   project: Project,
-  bounds: Bounds,
+  heightAt: GroundHeight,
 ): SurfaceGraph | undefined {
   const runs = roadsideRunsFromProject(project).filter(
     (run): run is RoadsideSurfaceRun =>
@@ -705,13 +685,13 @@ export function buildKerbGraph(
       }
       const stations = stationsForSpan(
         project,
-        bounds,
         section,
         run.side,
         leg.start,
         leg.length,
         run.offset,
         run.offset + profile.width,
+        heightAt,
         KERB_SAMPLE_SPACING,
       );
       if (stations.length < 2) {

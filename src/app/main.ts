@@ -1,5 +1,5 @@
 import "./style.css";
-import loopSplineTerrainJunctionsFixture from "../../fixtures/projects/loop-spline-terrain-junctions.json";
+import loopSplineTerrainJunctionsFixture from "../../fixtures/projects/lapster-forest-spline.json";
 import { bakeProject, BakeError, spawnFor } from "../kernel/bake";
 import {
   KERB_WIDTH,
@@ -1306,6 +1306,12 @@ function renderProject(
   return true;
 }
 
+const loadingOverlay = document.getElementById("app-loading");
+
+function hideLoadingOverlay(): void {
+  loadingOverlay?.remove();
+}
+
 function loadProject(input: unknown, frame: boolean): void {
   cancelPendingRender();
   cancelOverlayUpdate();
@@ -1317,6 +1323,7 @@ function loadProject(input: unknown, frame: boolean): void {
       "Project validation failed",
       parsed.issues.map((issue) => `${issue.path}: ${issue.message}`),
     );
+    hideLoadingOverlay();
     return;
   }
   const converted = convertProjectToLatest(parsed.project);
@@ -1332,6 +1339,7 @@ function loadProject(input: unknown, frame: boolean): void {
   drag = null;
   renderProject(project, { frame });
   updateAuthoringUI();
+  hideLoadingOverlay();
 }
 
 function undo(): void {
@@ -3120,7 +3128,9 @@ function boot(): void {
 }
 
 updateStatusCollapsed();
-boot();
+requestAnimationFrame(() => {
+  setTimeout(boot, 0);
+});
 window.addEventListener("pagehide", () => flushAutosave());
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {

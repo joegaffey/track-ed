@@ -55,9 +55,21 @@ function splitRing(ring: Ring2, anchors: readonly Vec2[]): Ring2 {
     const a = ring[i]!;
     const b = ring[(i + 1) % ring.length]!;
     result.push([a[0], a[1]]);
+    const minX = Math.min(a[0], b[0]) - ON_EDGE_EPSILON;
+    const maxX = Math.max(a[0], b[0]) + ON_EDGE_EPSILON;
+    const minZ = Math.min(a[1], b[1]) - ON_EDGE_EPSILON;
+    const maxZ = Math.max(a[1], b[1]) + ON_EDGE_EPSILON;
 
     const candidates: Array<{ parameter: number; point: Vec2 }> = [];
     for (const anchor of anchors) {
+      if (
+        anchor[0] < minX ||
+        anchor[0] > maxX ||
+        anchor[1] < minZ ||
+        anchor[1] > maxZ
+      ) {
+        continue;
+      }
       if (samePoint(anchor, a) || samePoint(anchor, b)) {
         continue;
       }

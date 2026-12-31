@@ -69,6 +69,91 @@ describe("walls and prop runs", () => {
     expect(track.wallGraph!.positions.some((position) => position[1] > 0.5)).toBe(true);
   });
 
+
+  it.each(["conform", "follow"] as const)(
+    "samples wall base heights from the baked terrain in %s mode",
+    (mode) => {
+      const project = parse({
+        schema: "track-ed/project@5",
+        name: "Terrain walls",
+        generator: "track-ed test",
+        road: { halfWidth: 5, shoulderHalfWidth: 8 },
+        terrain: {
+          margin: 20,
+          mode,
+          points: [
+            { position: [15, 10], height: 6 },
+            { position: [15, 14], height: 6 },
+            { position: [85, 10], height: 6 },
+            { position: [85, 14], height: 6 },
+          ],
+        },
+        spawn: { centerline: "road", fraction: 0.2, lateral: 0 },
+        cameras: [],
+        sections: [
+          {
+            id: "road",
+            closed: false,
+            points: [
+              { id: "p0", position: [0, 0] },
+              { id: "p1", position: [100, 0] },
+            ],
+            roadside: [
+              {
+                id: "road:wall-left",
+                side: "left",
+                offset: 12,
+                runs: [{ kind: "wall", start: 0.2, length: 0.5, height: 1 }],
+              },
+            ],
+          },
+        ],
+      });
+      const track = bakeProject(project);
+      const walls = track.wallGraph!;
+      expect(walls.positions.some((position) => position[1] > 5)).toBe(true);
+      const groundAt = (x: number, z: number): number | null => {
+        const graph = track.surfaceGraph;
+        for (let triangle = 0; triangle < graph.indices.length / 3; triangle += 1) {
+          const a = graph.positions[graph.indices[triangle * 3]!]!;
+          const b = graph.positions[graph.indices[triangle * 3 + 1]!]!;
+          const c = graph.positions[graph.indices[triangle * 3 + 2]!]!;
+          const denominator =
+            (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+          if (Math.abs(denominator) < 1e-12) {
+            continue;
+          }
+          const wa =
+            ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) /
+            denominator;
+          const wb =
+            ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) /
+            denominator;
+          const wc = 1 - wa - wb;
+          if (wa < -1e-7 || wb < -1e-7 || wc < -1e-7) {
+            continue;
+          }
+          return wa * a[1] + wb * b[1] + wc * c[1];
+        }
+        return null;
+      };
+      const lowest = new Map<string, { x: number; z: number; y: number }>();
+      for (const [x, y, z] of walls.positions) {
+        const key = `${x.toFixed(6)}:${z.toFixed(6)}`;
+        const current = lowest.get(key);
+        if (!current || y < current.y) {
+          lowest.set(key, { x: x!, z: z!, y });
+        }
+      }
+      expect(lowest.size).toBeGreaterThan(2);
+      for (const base of lowest.values()) {
+        const ground = groundAt(base.x, base.z);
+        expect(ground).not.toBeNull();
+        expect(base.y).toBeCloseTo(ground!, 6);
+      }
+    },
+  );
+
   it("keeps wall inner faces on the asphalt edge by default", () => {
     const project = parse({
       schema: "track-ed/project@4",

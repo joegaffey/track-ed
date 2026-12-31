@@ -681,8 +681,10 @@ function finishTrack(
   surfaceGraph: SurfaceGraph,
   lengthOverride?: number,
 ): BakedTrack {
-  const kerbGraph = buildKerbGraph(project, bounds);
-  const wallGraph = buildWallGraph(project, bounds);
+  const heightAt = (x: number, z: number): number =>
+    sampleSurfaceHeight(surfaceGraph, x, z) ?? 0;
+  const kerbGraph = buildKerbGraph(project, heightAt);
+  const wallGraph = buildWallGraph(project, heightAt);
   const racingLine = buildRacingLineGraph(project, bounds, surfaceGraph);
   const props = bakeProps(project, bounds, surfaceGraph);
   const raceResult = buildRaceLayout(project, {
