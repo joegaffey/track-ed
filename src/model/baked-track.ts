@@ -99,6 +99,7 @@ export interface BakedTrack {
   length: number;
   bounds: Bounds;
   surfaceGraph: SurfaceGraph;
+  roadUvs?: [number, number][];
   kerbGraph?: SurfaceGraph;
   wallGraph?: SurfaceGraph;
   racingLine?: LineGraph;

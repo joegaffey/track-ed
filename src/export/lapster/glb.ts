@@ -1,4 +1,6 @@
 import type { BakedTrack, Prop, Quat, Surface, Vec3 } from "../../model/baked-track";
+import { TARMAC_TILE_METERS } from "../../kernel/constants";
+import skidpadRoadTextureDataUrl from "./assets/skidpad-road.png?inline";
 import {
   CONIFER_SIZE,
   buildConiferFoliage,
@@ -29,10 +31,10 @@ const RACING_LINE_ASPHALT_COLOR: [number, number, number] = [0.045, 0.045, 0.05]
 const RACING_LINE_DARK_COLOR: [number, number, number] = [0.016, 0.016, 0.021];
 const RACING_LINE_TEXTURE_GAIN = 2.2;
 
-type TextureKind = "solid" | "tarmac" | "grass" | "racingline";
+type TextureKind = "solid" | "tarmac" | "grass" | "racingline" | "skidpad";
 
 const SURFACE_TEXTURES: Record<string, TextureKind> = {
-  asphalt: "tarmac",
+  asphalt: "skidpad",
   dirt: "tarmac",
   grass: "grass",
 };
@@ -580,8 +582,30 @@ function solidColorPng(color: [number, number, number]): Uint8Array {
 // Ported from Lapster's procedural tarmac/grass textures
 // (crates/sim-render/src/track_editor.rs, MIT OR Apache-2.0).
 const TEXTURE_SIZE = 256;
-const TARMAC_TILE_METERS = 7;
 const texturePngs = new Map<string, Uint8Array>();
+
+let skidpadRoadTextureBytes: Uint8Array | undefined;
+
+function decodeBase64DataUrl(dataUrl: string): Uint8Array {
+  const comma = dataUrl.indexOf(",");
+  const header = comma >= 0 ? dataUrl.slice(0, comma) : "";
+  if (comma < 0 || !header.includes(";base64")) {
+    throw new Error("expected a base64 data URL for the embedded road texture");
+  }
+  const binary = atob(dataUrl.slice(comma + 1));
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+function skidpadRoadTexturePng(): Uint8Array {
+  if (skidpadRoadTextureBytes === undefined) {
+    skidpadRoadTextureBytes = decodeBase64DataUrl(skidpadRoadTextureDataUrl);
+  }
+  return skidpadRoadTextureBytes;
+}
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -882,7 +906,10 @@ export function buildTrackGlb(track: BakedTrack): Uint8Array {
 
   const positionData = new Float32Array(graph.positions.length * 3);
   const normalData = computeNormals(graph.positions, graph.indices);
-  const uvData = new Float32Array(graph.positions.length * 2);
+  const worldUvData = new Float32Array(graph.positions.length * 2);
+  const roadUvData = new Float32Array(graph.positions.length * 2);
+  const roadUvs = track.roadUvs;
+  const surfacePositionCount = track.surfaceGraph.positions.length;
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
 
@@ -891,8 +918,23 @@ export function buildTrackGlb(track: BakedTrack): Uint8Array {
     positionData[i * 3] = position[0];
     positionData[i * 3 + 1] = position[1];
     positionData[i * 3 + 2] = position[2];
-    uvData[i * 2] = position[0] / TARMAC_TILE_METERS;
-    uvData[i * 2 + 1] = position[2] / TARMAC_TILE_METERS;
+    const worldU = position[0] / TARMAC_TILE_METERS;
+    const worldV = position[2] / TARMAC_TILE_METERS;
+    worldUvData[i * 2] = worldU;
+    worldUvData[i * 2 + 1] = worldV;
+    const roadUv =
+      roadUvs !== undefined && i < surfacePositionCount ? roadUvs[i] : undefined;
+    if (
+      roadUv !== undefined &&
+      Number.isFinite(roadUv[0]) &&
+      Number.isFinite(roadUv[1])
+    ) {
+      roadUvData[i * 2] = roadUv[0];
+      roadUvData[i * 2 + 1] = roadUv[1];
+    } else {
+      roadUvData[i * 2] = worldU;
+      roadUvData[i * 2 + 1] = worldV;
+    }
     min[0] = Math.min(min[0], position[0]);
     min[1] = Math.min(min[1], position[1]);
     min[2] = Math.min(min[2], position[2]);
@@ -907,10 +949,6 @@ export function buildTrackGlb(track: BakedTrack): Uint8Array {
   );
   const normalView = addBufferView(
     new Uint8Array(normalData.buffer, normalData.byteOffset, normalData.byteLength),
-    ARRAY_BUFFER,
-  );
-  const uvView = addBufferView(
-    new Uint8Array(uvData.buffer, uvData.byteOffset, uvData.byteLength),
     ARRAY_BUFFER,
   );
 
@@ -930,13 +968,27 @@ export function buildTrackGlb(track: BakedTrack): Uint8Array {
     count: graph.positions.length,
     type: "VEC3",
   });
-  const uvAccessor = accessors.length;
-  accessors.push({
-    bufferView: uvView,
-    componentType: POSITION_COMPONENT_TYPE,
-    count: graph.positions.length,
-    type: "VEC2",
-  });
+  const uvAccessorByMode = new Map<"road" | "world", number>();
+  const getUvAccessor = (mode: "road" | "world"): number => {
+    const existing = uvAccessorByMode.get(mode);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const data = mode === "road" ? roadUvData : worldUvData;
+    const uvView = addBufferView(
+      new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+      ARRAY_BUFFER,
+    );
+    const accessor = accessors.length;
+    accessors.push({
+      bufferView: uvView,
+      componentType: POSITION_COMPONENT_TYPE,
+      count: graph.positions.length,
+      type: "VEC2",
+    });
+    uvAccessorByMode.set(mode, accessor);
+    return accessor;
+  };
 
   const indexAccessors = new Map<number, number>();
   for (const surface of surfaces) {
@@ -987,17 +1039,21 @@ export function buildTrackGlb(track: BakedTrack): Uint8Array {
     const textureKey =
       textureKind === "solid"
         ? `solid:${color.join(",")}`
-        : `${textureKind}:${color.join(",")}`;
+        : textureKind === "skidpad"
+          ? "skidpad"
+          : `${textureKind}:${color.join(",")}`;
     let textureIndex = textureIndexByKey.get(textureKey);
     if (textureIndex === undefined) {
       const png =
-        textureKind === "tarmac"
-          ? tarmacTexturePng(color, TARMAC_TEXTURE_GAIN[name] ?? 1)
-          : textureKind === "grass"
-            ? grassTexturePng()
-            : textureKind === "racingline"
-              ? racingLineTexturePng()
-              : solidColorPng(color);
+        textureKind === "skidpad"
+          ? skidpadRoadTexturePng()
+          : textureKind === "tarmac"
+            ? tarmacTexturePng(color, TARMAC_TEXTURE_GAIN[name] ?? 1)
+            : textureKind === "grass"
+              ? grassTexturePng()
+              : textureKind === "racingline"
+                ? racingLineTexturePng()
+                : solidColorPng(color);
       const imageView = addBufferView(png);
       const imageIndex = images.length;
       images.push({ bufferView: imageView, mimeType: "image/png" });
@@ -1035,6 +1091,10 @@ export function buildTrackGlb(track: BakedTrack): Uint8Array {
       surface.roughness,
       SURFACE_TEXTURES[surface.name] ?? "solid",
     );
+    const roadAligned =
+      roadUvs !== undefined &&
+      (surface.name === "asphalt" || surface.name === "dirt");
+    const uvAccessor = getUvAccessor(roadAligned ? "road" : "world");
     const meshIndex = meshes.length;
     meshes.push({
       name: `surface_${surface.name}`,

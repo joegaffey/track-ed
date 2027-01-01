@@ -42,6 +42,7 @@ import {
   add2,
   cross2,
   distancePointToSegmentSq,
+  dot2,
   leftNormal,
   length2,
   normalize2,
@@ -52,6 +53,11 @@ import {
 } from "./math2";
 import { isVenueSchema, type Project, type ProjectCenterline } from "./project";
 import { DEFAULT_SURFACES, KERB_SURFACES, WALL_SURFACES } from "./surfaces";
+import {
+  ROAD_U_TILE_METERS,
+  ROAD_V_TILE_METERS,
+  TARMAC_TILE_METERS,
+} from "./constants";
 import {
   roadsideRunsFromProject,
   type RoadsideInstanceRun,
@@ -743,6 +749,122 @@ function sectionLength(centerline: ProjectCenterline): number {
   );
 }
 
+interface RoadUvSegment {
+  a: Vec2;
+  ab: Vec2;
+  dir: Vec2;
+  length: number;
+  lengthSq: number;
+  alongStart: number;
+  vScale: number;
+}
+
+function buildRoadUvs(
+  project: Project,
+  surfaceGraph: SurfaceGraph,
+): [number, number][] {
+  const positions = surfaceGraph.positions;
+  const uvs: [number, number][] = positions.map((position) => [
+    position[0] / TARMAC_TILE_METERS,
+    position[2] / TARMAC_TILE_METERS,
+  ]);
+
+  const roadSurfaceIds = new Set([DEFAULT_SURFACES[0]!.id, DEFAULT_SURFACES[1]!.id]);
+  const roadVertex = new Uint8Array(positions.length);
+  for (let triangle = 0; triangle < surfaceGraph.triangleSurfaces.length; triangle += 1) {
+    if (!roadSurfaceIds.has(surfaceGraph.triangleSurfaces[triangle]!)) {
+      continue;
+    }
+    for (let corner = 0; corner < 3; corner += 1) {
+      const index = surfaceGraph.indices[triangle * 3 + corner];
+      if (index !== undefined && index >= 0 && index < roadVertex.length) {
+        roadVertex[index] = 1;
+      }
+    }
+  }
+
+  const segments: RoadUvSegment[] = [];
+  for (const section of project.centerlines) {
+    const points = simplifyPolyline(
+      sampleCenterline(section.points as Vec2[], section.closed, section.spline),
+      section.closed,
+    );
+    const count = section.closed ? points.length : points.length - 1;
+    if (points.length < 2 || count < 1) {
+      continue;
+    }
+    const total = centerlineLength(points, section.closed);
+    if (total <= 1e-9) {
+      continue;
+    }
+    const vScale = section.closed
+      ? Math.max(1, Math.round(total / ROAD_V_TILE_METERS)) / total
+      : 1 / ROAD_V_TILE_METERS;
+    let alongStart = 0;
+    for (let index = 0; index < count; index += 1) {
+      const a = points[index]!;
+      const b = points[(index + 1) % points.length]!;
+      const ab = sub2(b, a);
+      const lengthSq = dot2(ab, ab);
+      if (lengthSq <= 1e-18) {
+        continue;
+      }
+      const length = Math.sqrt(lengthSq);
+      segments.push({
+        a,
+        ab,
+        dir: [ab[0] / length, ab[1] / length],
+        length,
+        lengthSq,
+        alongStart,
+        vScale,
+      });
+      alongStart += length;
+    }
+  }
+
+  if (segments.length === 0) {
+    return uvs;
+  }
+
+  for (let index = 0; index < positions.length; index += 1) {
+    if (!roadVertex[index]) {
+      continue;
+    }
+    const position = positions[index]!;
+    const point: Vec2 = [position[0], position[2]];
+    let bestDistanceSq = Infinity;
+    let bestSegment: RoadUvSegment | undefined;
+    let bestT = 0;
+    for (const segment of segments) {
+      const ap = sub2(point, segment.a);
+      const t = Math.max(0, Math.min(1, dot2(ap, segment.ab) / segment.lengthSq));
+      const closestX = segment.a[0] + segment.ab[0] * t;
+      const closestZ = segment.a[1] + segment.ab[1] * t;
+      const dx = point[0] - closestX;
+      const dz = point[1] - closestZ;
+      const distanceSq = dx * dx + dz * dz;
+      if (distanceSq < bestDistanceSq) {
+        bestDistanceSq = distanceSq;
+        bestSegment = segment;
+        bestT = t;
+      }
+    }
+    if (!bestSegment) {
+      continue;
+    }
+    const along = bestSegment.alongStart + bestT * bestSegment.length;
+    const delta = sub2(point, bestSegment.a);
+    const lateral = cross2(bestSegment.dir, delta);
+    uvs[index] = [
+      -lateral / ROAD_U_TILE_METERS,
+      along * bestSegment.vScale,
+    ];
+  }
+
+  return uvs;
+}
+
 function finishTrack(
   project: Project,
   main: ProjectCenterline | undefined,
@@ -752,6 +874,7 @@ function finishTrack(
 ): BakedTrack {
   const heightAt = (x: number, z: number): number =>
     sampleSurfaceHeight(surfaceGraph, x, z) ?? 0;
+  const roadUvs = buildRoadUvs(project, surfaceGraph);
   const kerbGraph = buildKerbGraph(project, heightAt);
   const wallGraph = buildWallGraph(project, heightAt);
   const racingLine = buildRacingLineGraph(project, bounds, surfaceGraph);
@@ -830,6 +953,7 @@ function finishTrack(
       max: [bounds.max[0], maxY, bounds.max[2]],
     },
     surfaceGraph,
+    ...(roadUvs.length > 0 ? { roadUvs } : {}),
     ...(kerbGraph ? { kerbGraph } : {}),
     ...(wallGraph ? { wallGraph } : {}),
     ...(racingLine ? { racingLine } : {}),

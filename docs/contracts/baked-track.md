@@ -27,6 +27,7 @@ interface BakedTrack {
   length: number;
   bounds: { min: Vec3; max: Vec3 };
   surfaceGraph: SurfaceGraph;
+  roadUvs?: [number, number][];
   kerbGraph?: SurfaceGraph;
   wallGraph?: SurfaceGraph;
   racingLine?: LineGraph;
@@ -141,6 +142,7 @@ interface RaceData {
 - **BM14** `racingLine.positions` MUST be finite. `racingLine.uvs` MUST have the same length as positions and contain finite `[u, v]` pairs. `racingLine.indices` MUST reference valid positions and contain whole triangles. `bounds` MUST enclose the racing line.
 - **BM15** `race` is optional. When present it MUST mirror the Lapster `RaceData` field names: `version`, `layout`, `start_finish`, `grid`, and `sectors`. `version` MUST be `1`; the layout MUST be closed with at least three finite points and a positive half-width; `start_finish.position` MUST match `layout.points[0]`; grid slots MUST lie inside the road and on asphalt; sectors MUST be ordered, contiguous, and cover `[0, 1]`; and every layout point MUST lie on drivable asphalt. Race data MUST NOT alter geometry or the racing line.
 - **BM16** `warnings` is optional kernel diagnostics. Each entry is a human-readable string. Warnings MUST NOT make a model invalid or block export.
+- **BM17** `roadUvs` is optional. When present it MUST have the same length as `surfaceGraph.positions` and contain finite `[u, v]` pairs. It carries the kernel-computed road-aligned UV mapping for asphalt and dirt vertices (`U` across the road as `-lateral / 15`, `V` along the centreline at `~7.73 m` per tile with whole-number tiles on closed loops). It is visual metadata only and MUST NOT alter geometry.
 
 ## Geometry invariants
 

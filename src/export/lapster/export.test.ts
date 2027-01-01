@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import loopFixture from "../../../fixtures/projects/loop.json";
+import loopSplineFixture from "../../../fixtures/projects/loop-spline.json";
 import branch30 from "../../../fixtures/projects/loop-with-branch-30.json";
 import loopSpurFixture from "../../../fixtures/projects/venue-loop-spur-junction.json";
 import venueFixture from "../../../fixtures/projects/venue-two-loops-spur.json";
 import wallsPropsFixture from "../../../fixtures/projects/venue-walls-props.json";
 import { bakeProject } from "../../kernel/bake";
 import { parseProject } from "../../kernel/project";
+import {
+  ROAD_V_TILE_METERS,
+  TARMAC_TILE_METERS,
+} from "../../kernel/constants";
 import { exportLapsterGlbTrack } from "./index";
 
 function validTrack() {
@@ -26,6 +31,129 @@ function readJsonChunk(bytes: Uint8Array): Record<string, unknown> {
     text += String.fromCharCode(byte);
   }
   return JSON.parse(text.trimEnd()) as Record<string, unknown>;
+}
+
+interface GltfAccessor {
+  bufferView?: number;
+  byteOffset?: number;
+  componentType: number;
+  count: number;
+  type: string;
+}
+
+interface GltfBufferView {
+  byteOffset?: number;
+  byteLength: number;
+}
+
+interface GltfMesh {
+  name: string;
+  primitives: Array<{
+    attributes: Record<string, number>;
+    indices: number;
+  }>;
+}
+
+interface GltfMaterial {
+  name: string;
+  pbrMetallicRoughness: {
+    baseColorTexture: { index: number };
+  };
+}
+
+interface GltfTexture {
+  source: number;
+}
+
+interface GltfImage {
+  bufferView?: number;
+  mimeType: string;
+}
+
+interface GltfDocument {
+  accessors: GltfAccessor[];
+  bufferViews: GltfBufferView[];
+  meshes: GltfMesh[];
+  materials: GltfMaterial[];
+  textures: GltfTexture[];
+  images: GltfImage[];
+}
+
+function readGlb(bytes: Uint8Array): { gltf: GltfDocument; binary: Uint8Array } {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  expect(view.getUint32(0, true)).toBe(0x46546c67);
+  expect(view.getUint32(4, true)).toBe(2);
+  const jsonLength = view.getUint32(12, true);
+  const jsonStart = 20;
+  const jsonText = new TextDecoder().decode(
+    bytes.subarray(jsonStart, jsonStart + jsonLength),
+  );
+  const gltf = JSON.parse(jsonText.trimEnd()) as GltfDocument;
+  const binaryHeader = jsonStart + jsonLength;
+  expect(view.getUint32(binaryHeader + 4, true)).toBe(0x004e4942);
+  const binaryLength = view.getUint32(binaryHeader, true);
+  const binary = bytes.slice(
+    binaryHeader + 8,
+    binaryHeader + 8 + binaryLength,
+  );
+  return { gltf, binary };
+}
+
+function pngDimensions(bytes: Uint8Array): { width: number; height: number } {
+  expect(Array.from(bytes.subarray(0, 8))).toEqual([
+    137, 80, 78, 71, 13, 10, 26, 10,
+  ]);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return { width: view.getUint32(16, false), height: view.getUint32(20, false) };
+}
+
+function readImageBytes(
+  gltf: GltfDocument,
+  binary: Uint8Array,
+  imageIndex: number,
+): Uint8Array {
+  const image = gltf.images[imageIndex]!;
+  expect(image.mimeType).toBe("image/png");
+  expect(image.bufferView).toBeDefined();
+  const bufferView = gltf.bufferViews[image.bufferView!]!;
+  const offset = bufferView.byteOffset ?? 0;
+  return binary.slice(offset, offset + bufferView.byteLength);
+}
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  const digest = await crypto.subtle.digest("SHA-256", buffer);
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+function readAccessorValues(
+  gltf: GltfDocument,
+  binary: Uint8Array,
+  accessorIndex: number,
+): number[] {
+  const accessor = gltf.accessors[accessorIndex]!;
+  const bufferView = gltf.bufferViews[accessor.bufferView!]!;
+  const components =
+    accessor.type === "VEC3" ? 3 : accessor.type === "VEC2" ? 2 : 1;
+  const byteOffset =
+    (bufferView.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+  const data = new DataView(
+    binary.buffer,
+    binary.byteOffset + byteOffset,
+    accessor.count * components * 4,
+  );
+  const values: number[] = [];
+  for (let index = 0; index < accessor.count * components; index += 1) {
+    values.push(
+      accessor.componentType === 5126
+        ? data.getFloat32(index * 4, true)
+        : data.getUint32(index * 4, true),
+    );
+  }
+  return values;
 }
 
 describe("lapster-glb-track@5", () => {
@@ -232,6 +360,152 @@ describe("lapster-glb-track@5", () => {
       expect(accessors[uv!]!.type).toBe("VEC2");
       expect(accessors[uv!]!.count).toBeGreaterThan(0);
     }
+  });
+
+  it("encodes road-aligned TEXCOORD_0 (U across, V along) for asphalt and dirt while grass stays world-planar", () => {
+    const parsed = parseProject(loopSplineFixture);
+    expect(parsed.issues).toEqual([]);
+    const track = bakeProject(parsed.project!);
+    expect(track.roadUvs).toBeDefined();
+    const bundle = exportLapsterGlbTrack(track);
+    const { gltf, binary } = readGlb(bundle.files[0]!.bytes);
+
+    const readSurface = (name: string) => {
+      const mesh = gltf.meshes.find((candidate) => candidate.name === name);
+      expect(mesh).toBeDefined();
+      const primitive = mesh!.primitives[0]!;
+      const uvAccessor = primitive.attributes.TEXCOORD_0!;
+      return {
+        uvAccessor,
+        uv: readAccessorValues(gltf, binary, uvAccessor),
+        indices: readAccessorValues(gltf, binary, primitive.indices),
+      };
+    };
+
+    const asphalt = readSurface("surface_asphalt");
+    const dirt = readSurface("surface_dirt");
+    const grass = readSurface("surface_grass");
+    expect(asphalt.uvAccessor).not.toBe(grass.uvAccessor);
+    expect(dirt.uvAccessor).not.toBe(grass.uvAccessor);
+
+    const tileCountV = Math.max(1, Math.round(track.length / ROAD_V_TILE_METERS));
+    for (const surface of [asphalt, dirt]) {
+      let minU = Infinity;
+      let maxU = -Infinity;
+      let minV = Infinity;
+      let maxV = -Infinity;
+      for (const index of surface.indices) {
+        const expected = track.roadUvs![index]!;
+        expect(surface.uv[index * 2]).toBeCloseTo(expected[0], 5);
+        expect(surface.uv[index * 2 + 1]).toBeCloseTo(expected[1], 5);
+        minU = Math.min(minU, surface.uv[index * 2]!);
+        maxU = Math.max(maxU, surface.uv[index * 2]!);
+        minV = Math.min(minV, surface.uv[index * 2 + 1]!);
+        maxV = Math.max(maxV, surface.uv[index * 2 + 1]!);
+      }
+      expect(maxU - minU).toBeLessThan(2);
+      expect(minV).toBeGreaterThanOrEqual(-1e-6);
+      expect(maxV).toBeLessThanOrEqual(tileCountV + 1e-3);
+      expect(maxV).toBeGreaterThan(tileCountV - 1);
+    }
+
+    for (const index of grass.indices) {
+      const position = track.surfaceGraph.positions[index]!;
+      expect(grass.uv[index * 2]).toBeCloseTo(
+        position[0] / TARMAC_TILE_METERS,
+        5,
+      );
+      expect(grass.uv[index * 2 + 1]).toBeCloseTo(
+        position[2] / TARMAC_TILE_METERS,
+        5,
+      );
+    }
+
+    const dirtIndices = new Set(dirt.indices);
+    const sharedIndex = grass.indices.find((index) => dirtIndices.has(index));
+    expect(sharedIndex).toBeDefined();
+    const shared = sharedIndex!;
+    expect(
+      Math.abs(dirt.uv[shared * 2]! - grass.uv[shared * 2]!) +
+        Math.abs(dirt.uv[shared * 2 + 1]! - grass.uv[shared * 2 + 1]!),
+    ).toBeGreaterThan(1e-6);
+
+    let differsFromWorld = 0;
+    for (const index of asphalt.indices) {
+      const position = track.surfaceGraph.positions[index]!;
+      if (
+        Math.abs(asphalt.uv[index * 2]! - position[0] / TARMAC_TILE_METERS) >
+          1e-3 ||
+        Math.abs(
+          asphalt.uv[index * 2 + 1]! - position[2] / TARMAC_TILE_METERS,
+        ) > 1e-3
+      ) {
+        differsFromWorld += 1;
+      }
+    }
+    expect(differsFromWorld).toBeGreaterThan(0);
+  });
+
+  it("embeds the skidpad road texture on asphalt and keeps road-aligned UVs by default", async () => {
+    const parsed = parseProject(loopSplineFixture);
+    expect(parsed.issues).toEqual([]);
+    const track = bakeProject(parsed.project!);
+    const bundle = exportLapsterGlbTrack(track);
+    const { gltf, binary } = readGlb(bundle.files[0]!.bytes);
+
+    const asphaltMaterial = gltf.materials.find(
+      (material) => material.name === "asphalt",
+    )!;
+    const asphaltTextureIndex =
+      asphaltMaterial.pbrMetallicRoughness.baseColorTexture.index;
+    const asphaltImageIndex = gltf.textures[asphaltTextureIndex]!.source;
+    expect(asphaltImageIndex).toBe(0);
+    const asphaltImage = readImageBytes(gltf, binary, asphaltImageIndex);
+    expect(asphaltImage).toHaveLength(241839);
+    expect(await sha256Hex(asphaltImage)).toBe(
+      "858a1b772f097a03afcb97df9405e522f8db94a22617f3506b7504022d3ce439",
+    );
+    expect(pngDimensions(asphaltImage)).toEqual({ width: 512, height: 256 });
+
+    const dirtMaterial = gltf.materials.find(
+      (material) => material.name === "dirt",
+    )!;
+    const dirtTextureIndex =
+      dirtMaterial.pbrMetallicRoughness.baseColorTexture.index;
+    const dirtImageIndex = gltf.textures[dirtTextureIndex]!.source;
+    expect(dirtImageIndex).not.toBe(asphaltImageIndex);
+    const dirtImage = readImageBytes(gltf, binary, dirtImageIndex);
+    expect(pngDimensions(dirtImage)).toEqual({ width: 256, height: 256 });
+    expect(await sha256Hex(dirtImage)).not.toBe(
+      "858a1b772f097a03afcb97df9405e522f8db94a22617f3506b7504022d3ce439",
+    );
+
+    const asphaltMesh = gltf.meshes.find(
+      (mesh) => mesh.name === "surface_asphalt",
+    )!;
+    const primitive = asphaltMesh.primitives[0]!;
+    const uvAccessor = primitive.attributes.TEXCOORD_0!;
+    const uv = readAccessorValues(gltf, binary, uvAccessor);
+    const indices = readAccessorValues(gltf, binary, primitive.indices);
+    const tileCountV = Math.max(1, Math.round(track.length / ROAD_V_TILE_METERS));
+    let minU = Infinity;
+    let maxU = -Infinity;
+    let minV = Infinity;
+    let maxV = -Infinity;
+    for (const index of indices) {
+      const expected = track.roadUvs![index]!;
+      expect(uv[index * 2]).toBeCloseTo(expected[0], 5);
+      expect(uv[index * 2 + 1]).toBeCloseTo(expected[1], 5);
+      minU = Math.min(minU, uv[index * 2]!);
+      maxU = Math.max(maxU, uv[index * 2]!);
+      minV = Math.min(minV, uv[index * 2 + 1]!);
+      maxV = Math.max(maxV, uv[index * 2 + 1]!);
+    }
+    expect(minU).toBeLessThan(-0.3);
+    expect(maxU).toBeGreaterThan(0.3);
+    expect(minV).toBeGreaterThanOrEqual(-1e-6);
+    expect(maxV).toBeLessThanOrEqual(tileCountV + 1e-3);
+    expect(maxV).toBeGreaterThan(tileCountV - 1);
   });
 
   it("exports venue fixtures with multiple loops, dead ends, and junctions", () => {
