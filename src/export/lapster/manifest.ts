@@ -1,4 +1,5 @@
 import type { BakedTrack, Quat, RaceData, Vec3 } from "../../model/baked-track";
+import { coniferCardPlacement } from "../../kernel/conifer";
 
 export interface LapsterSurface {
   id: number;
@@ -41,6 +42,14 @@ export interface LapsterCollision {
   exclude: string[];
 }
 
+export interface LapsterTree {
+  position: Vec3;
+  yaw: number;
+  width: number;
+  height: number;
+  variant: number;
+}
+
 export interface LapsterManifest {
   schema: "sim-track-glb-v2";
   kind: "track";
@@ -54,6 +63,7 @@ export interface LapsterManifest {
   default_surface: number;
   start_grid?: LapsterStartGridSlot[];
   race?: RaceData;
+  trees?: LapsterTree[];
 }
 
 function mapRace(race: RaceData): RaceData {
@@ -104,6 +114,18 @@ export function buildLapsterManifest(track: BakedTrack): LapsterManifest {
   const hasRacingLine = (track.racingLine?.indices.length ?? 0) > 0;
   const hasProps = (track.props?.length ?? 0) > 0;
   const hasPropCollision = (track.props ?? []).some((prop) => prop.collision);
+  const trees = (track.props ?? [])
+    .filter((prop) => prop.kind === "tree")
+    .map((prop): LapsterTree => {
+      const placement = coniferCardPlacement(prop);
+      return {
+        position: [prop.position[0], prop.position[1], prop.position[2]],
+        yaw: placement.yaw,
+        width: placement.width,
+        height: placement.height,
+        variant: placement.variant,
+      };
+    });
   const surfaces = track.surfaces.map((surface) => ({ ...surface }));
   if (hasPropCollision && !surfaces.some((surface) => surface.name === "wall")) {
     surfaces.push({
@@ -175,6 +197,9 @@ export function buildLapsterManifest(track: BakedTrack): LapsterManifest {
   }
   if (track.race) {
     manifest.race = mapRace(track.race);
+  }
+  if (trees.length > 0) {
+    manifest.trees = trees;
   }
 
   return manifest;

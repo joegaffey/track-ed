@@ -46,4 +46,4 @@ export function exportLapsterGlbTrack(track: BakedTrack): LapsterExportBundle {
 }
 
 export { buildLapsterManifest, buildTrackGlb };
-export type { LapsterManifest };
+export type { LapsterManifest, LapsterTree } from "./manifest";

@@ -3,13 +3,8 @@ import type {
   Quat,
   Spawn,
 } from "../../model/baked-track";
-import {
-  CONIFER_SIZE,
-  buildConiferFoliage,
-  coniferTone,
-  coniferTrunk,
-  type ConiferTone,
-} from "../../kernel/conifer";
+import { coniferCardPlacement } from "../../kernel/conifer";
+import coniferAtlasDataUrl from "../assets/conifer_klamtii/conifer-atlas.png?inline";
 import {
   ARMCO_MODULE_LENGTH,
   FENCE_MODULE_LENGTH,
@@ -28,12 +23,30 @@ import type {
 const MAIN_CENTERLINE_COLOR = 0xffd166;
 const BRANCH_CENTERLINE_COLOR = 0x38bdf8;
 
-const CONIFER_PREVIEW_COLORS: Record<ConiferTone, number> = {
-  deep: 0x0c2a0e,
-  mid: 0x143d15,
-  light: 0x20531d,
-  gold: 0x8a6410,
-};
+const CONIFER_PREVIEW_SELECTED_COLOR = 0x9ecbff;
+const coniferVariantTextures: Array<THREE.Texture | undefined> = [];
+
+function coniferVariantTexture(variant: number): THREE.Texture {
+  const cached = coniferVariantTextures[variant];
+  if (cached) {
+    return cached;
+  }
+  const texture = new THREE.TextureLoader().load(coniferAtlasDataUrl);
+  // The baked atlas keeps row 0 as the tree base, so uv.y = 0 (card bottom)
+  // must sample the first PNG row without three's default Y flip.
+  texture.flipY = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.repeat.set(0.5, 0.5);
+  texture.offset.set(
+    (variant % 2) * 0.5,
+    Math.floor(variant / 2) * 0.5,
+  );
+  texture.needsUpdate = true;
+  coniferVariantTextures[variant] = texture;
+  return texture;
+}
 
 export function disposeObject(object: THREE.Object3D): void {
   object.traverse((child) => {
@@ -456,33 +469,35 @@ export function buildProps(state: SceneState): void {
       state.propPickables.push({ id: prop.id, mesh });
     };
     if (prop.kind === "tree") {
-      const variant = propHash(prop.id, 0x4);
-      const treeScale = CONIFER_SIZE;
-      const trunkSize = coniferTrunk(variant);
-      const trunkHeight = trunkSize.height * treeScale;
-      const trunkRadius = trunkSize.radius * treeScale;
-      addMesh(
-        new THREE.CylinderGeometry(trunkRadius * 0.6, trunkRadius, trunkHeight, 6),
-        trunkHeight / 2,
-        0x5f321a,
+      const placement = coniferCardPlacement(prop);
+      propGroup.scale.setScalar(1);
+      propGroup.quaternion.setFromAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        placement.yaw,
       );
-      const tree = buildConiferFoliage(prop.id, variant, treeScale);
-      const data = new Float32Array(tree.positions.length * 3);
-      for (let index = 0; index < tree.positions.length; index += 1) {
-        const position = tree.positions[index]!;
-        data[index * 3] = position[0];
-        data[index * 3 + 1] = position[1];
-        data[index * 3 + 2] = position[2];
+      const texture = coniferVariantTexture(placement.variant);
+      const centerY = placement.center[1] - prop.position[1];
+      for (let cardIndex = 0; cardIndex < 2; cardIndex += 1) {
+        const geometry = new THREE.PlaneGeometry(
+          placement.width,
+          placement.height,
+        );
+        const cardMaterial = new THREE.MeshBasicMaterial({
+          map: texture,
+          alphaTest: 0.2,
+          transparent: false,
+          side: THREE.DoubleSide,
+          depthWrite: true,
+          color: prop.selected ? CONIFER_PREVIEW_SELECTED_COLOR : 0xffffff,
+        });
+        const card = new THREE.Mesh(geometry, cardMaterial);
+        card.position.y = centerY;
+        card.rotation.y = cardIndex * (Math.PI / 2);
+        card.name = `prop-${prop.id}-card-${cardIndex}`;
+        card.userData.propId = prop.id;
+        propGroup.add(card);
+        state.propPickables.push({ id: prop.id, mesh: card });
       }
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute("position", new THREE.BufferAttribute(data, 3));
-      geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(tree.indices), 1));
-      geometry.computeVertexNormals();
-      addMesh(
-        geometry,
-        0,
-        CONIFER_PREVIEW_COLORS[coniferTone(prop.id, variant)],
-      );
     } else if (prop.kind === "tyre") {
       for (let index = 0; index < 3; index += 1) {
         addMesh(
