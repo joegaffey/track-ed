@@ -3,8 +3,7 @@ import { TARMAC_TILE_METERS } from "../../kernel/constants";
 import skidpadRoadTextureDataUrl from "./assets/skidpad-road.png?inline";
 import {
   CONIFER_SIZE,
-  buildConiferFoliage,
-  coniferTone,
+  coniferShapeVariant,
   coniferTrunk,
 } from "../../kernel/conifer";
 import {
@@ -56,23 +55,11 @@ const OUTLINE_MATERIALS = new Set([
   "fence_frame",
 ]);
 
-const NO_OUTLINE_MATERIALS = new Set([
-  "tree_trunk",
-  "tree_foliage",
-  "tree_foliage_deep",
-  "tree_foliage_light",
-  "tree_foliage_gold",
-  "fence_mesh",
-]);
+const NO_OUTLINE_MATERIALS = new Set(["fence_mesh"]);
 
 // Ported from Lapster's procedural prop materials and dimensions
 // (crates/sim-render/src/track_editor.rs, MIT OR Apache-2.0).
 const PROP_COLORS: Record<string, [number, number, number]> = {
-  prop_tree_trunk: [0.11, 0.03, 0.009],
-  prop_tree_foliage_deep: [0.022, 0.07, 0.025],
-  prop_tree_foliage: [0.04, 0.12, 0.038],
-  prop_tree_foliage_light: [0.075, 0.19, 0.06],
-  prop_tree_foliage_gold: [0.38, 0.23, 0.04],
   prop_tire_blue: [0.133, 0.333, 0.667],
   prop_tire_white: [0.867, 0.867, 0.867],
   prop_block: [0.667, 0.667, 0.667],
@@ -83,11 +70,6 @@ const PROP_COLORS: Record<string, [number, number, number]> = {
 };
 
 const PROP_MATERIAL_NAME: Record<string, string> = {
-  prop_tree_trunk: "tree_trunk",
-  prop_tree_foliage_deep: "tree_foliage_deep",
-  prop_tree_foliage: "tree_foliage",
-  prop_tree_foliage_light: "tree_foliage_light",
-  prop_tree_foliage_gold: "tree_foliage_gold",
   prop_tire_blue: "tire_blue",
   prop_tire_white: "tire_white",
   prop_block: "concrete",
@@ -101,20 +83,6 @@ const LAPSTER_BLOCK_HALF: Vec3 = [0.3, 0.4, 0.9];
 const LAPSTER_TYRE_RADIUS = 0.4;
 const LAPSTER_TYRE_LAYER_HEIGHT = 0.3;
 const LAPSTER_TYRE_LAYERS = 3;
-function propHash(id: string, salt: number): number {
-  let hash = 0x811c9dc5 ^ salt;
-  for (let index = 0; index < id.length; index += 1) {
-    hash ^= id.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  hash ^= hash >>> 16;
-  hash = Math.imul(hash, 0x7feb352d) >>> 0;
-  hash ^= hash >>> 15;
-  hash = Math.imul(hash, 0x846ca68b) >>> 0;
-  hash ^= hash >>> 16;
-  return (hash >>> 0) / 0xffffffff;
-}
-
 function rotateByQuat(value: Vec3, quaternion: Quat): Vec3 {
   const [x, y, z, w] = quaternion;
   const tx = 2 * (y * value[2] - z * value[1]);
@@ -324,44 +292,8 @@ function appendPropGeometry(
   };
 
   if (prop.kind === "tree") {
-    const variant = propHash(prop.id, 0x4);
-    const treeScale = CONIFER_SIZE * scale;
-    const trunkSize = coniferTrunk(variant);
-    const trunkHeight = trunkSize.height * treeScale;
-    const trunkRadius = trunkSize.radius * treeScale;
-    const trunk = material("prop_tree_trunk");
-    addCylinder(
-      trunk.positions,
-      trunk.indices,
-      at(trunkHeight / 2),
-      trunkRadius,
-      trunkHeight,
-      5,
-      quaternion,
-    );
-    const tone = coniferTone(prop.id, variant);
-    const foliage = material(
-      tone === "deep"
-        ? "prop_tree_foliage_deep"
-        : tone === "light"
-          ? "prop_tree_foliage_light"
-          : tone === "gold"
-            ? "prop_tree_foliage_gold"
-            : "prop_tree_foliage",
-    );
-    const tree = buildConiferFoliage(prop.id, variant, treeScale);
-    const base = foliage.positions.length;
-    for (const local of tree.positions) {
-      const rotated = rotateByQuat(local, quaternion);
-      foliage.positions.push([
-        rotated[0] + position[0],
-        rotated[1] + position[1],
-        rotated[2] + position[2],
-      ]);
-    }
-    for (const index of tree.indices) {
-      foliage.indices.push(base + index);
-    }
+    // Conifer trees are exported as authored card placements in the manifest
+    // `trees` array; only trunk collision is emitted in `col_prop`.
   } else if (prop.kind === "tyre") {
     for (let layer = 0; layer < LAPSTER_TYRE_LAYERS; layer += 1) {
       const tyre = material(layer % 2 === 0 ? "prop_tire_blue" : "prop_tire_white");
@@ -415,7 +347,7 @@ function appendPropGeometry(
       return;
     }
     if (prop.kind === "tree") {
-      const variant = propHash(prop.id, 0x4);
+      const variant = coniferShapeVariant(prop.id);
       const treeScale = CONIFER_SIZE * scale;
       const trunkSize = coniferTrunk(variant);
       const trunkHeight = trunkSize.height * treeScale;

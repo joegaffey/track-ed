@@ -251,6 +251,39 @@ from the existing spawn proves the contract without opening general authoring.
 Trade-off: multi-section layouts, route legs, authored start/finish and grid
 markings, and per-layout cameras remain follow-ups.
 
+## D24 — Klamtii card trees replace layered 3D conifers
+
+Supersedes D22 for conifer rendering and export (Lapster ADR-0035). Tree props
+now use authored Klamtii billboard cards instead of exported 3D layered
+conifer geometry.
+
+- The track-ed preview renders two fixed perpendicular cards per tree (card 0
+  world yaw = tree yaw, card 1 = yaw + 90°), sharing the card centre, width,
+  height, and atlas variant. Cards use the baked 1024x1024 2x2 Klamtii atlas
+  (cells 0 green A1, 1 green A2, 2 green B1, 3 gold A3), alpha-test cutout,
+  unlit `MeshBasicMaterial`, and a 9% root sink at the shared centre. Both
+  cards are pickable for prop selection/highlight.
+- Deterministic per-tree variant is a hash bucket `0..3` (~25% gold) and card
+  scale is `0.65 * prop.scale`, so `6.4 m x 8.5 m` base cards read about
+  4.7..6.4 m tall like the old conifers. Placement, spacing, jitter, yaw, and
+  selection semantics are unchanged.
+- The Lapster GLB profile emits an optional top-level `trees` array in
+  `track.json` (`position`, `yaw`, `width`, `height`, `variant`) and no longer
+  emits 3D `prop_tree_*` visual nodes, tree materials, or foliage/trunk visual
+  geometry. Tree trunk collision remains in `col_prop` with the same base
+  position, quaternion, and trunk dimensions.
+- The baked atlas PNG is committed for preview only (`src/app/assets/conifer_klamtii/`)
+  with Klamtii licence, readme, and attribution; the runtime uses its own
+  embedded atlas.
+
+Rationale: the product owner accepted the Klamtii card look, and preview plus
+generated tracks should show the same conifer art while keeping authored tree
+placements and trunk collision aligned.
+
+Trade-off: track-ed carries a preview copy of the atlas that must stay
+hash-synced with the runtime asset, and old generated tracks keep their 3D
+`prop_tree_*` look until re-exported.
+
 ## Alternatives considered
 
 - **Build inside the Lapster repository** (`web/track-builder/`): cheaper integration and shared CI, but keeps the tool tied to Lapster and does not establish a consumer-neutral boundary. Reconsider if the multi-consumer goal fades.

@@ -6,6 +6,7 @@ import loopSpurFixture from "../../../fixtures/projects/venue-loop-spur-junction
 import venueFixture from "../../../fixtures/projects/venue-two-loops-spur.json";
 import wallsPropsFixture from "../../../fixtures/projects/venue-walls-props.json";
 import { bakeProject } from "../../kernel/bake";
+import { coniferCardPlacement } from "../../kernel/conifer";
 import { parseProject } from "../../kernel/project";
 import {
   ROAD_V_TILE_METERS,
@@ -548,19 +549,19 @@ describe("lapster-glb-track@5", () => {
     }
   });
 
-  it("exports wall nodes, prop nodes, and Wall collision", () => {
+  it("exports wall nodes, prop nodes, authored tree placements, and Wall collision", () => {
     const parsed = parseProject(wallsPropsFixture);
     expect(parsed.issues).toEqual([]);
-    const bundle = exportLapsterGlbTrack(bakeProject(parsed.project!));
+    const track = bakeProject(parsed.project!);
+    const bundle = exportLapsterGlbTrack(track);
     const gltf = readJsonChunk(bundle.files[0]!.bytes);
     const nodes = (gltf.nodes as Array<{ name: string }>).map((node) => node.name);
     expect(nodes).toContain("surface_wall");
-    expect(nodes).toContain("prop_tree_trunk");
-    expect(nodes).toContain("prop_tree_foliage");
     expect(nodes).toContain("prop_tire_blue");
     expect(nodes).toContain("prop_tire_white");
     expect(nodes).toContain("prop_block");
     expect(nodes).toContain("col_prop");
+    expect(nodes.filter((name) => name.startsWith("prop_tree_"))).toEqual([]);
     const materialList = gltf.materials as Array<{
       name: string;
       extras?: { outline?: boolean };
@@ -569,7 +570,7 @@ describe("lapster-glb-track@5", () => {
     expect(materials).toContain("concrete");
     expect(materials).toContain("tire_blue");
     expect(materials).toContain("tire_white");
-    expect(materials).toContain("tree_foliage");
+    expect(materials.filter((name) => name.startsWith("tree_"))).toEqual([]);
     for (const name of [
       "kerb_red",
       "kerb_white",
@@ -581,11 +582,6 @@ describe("lapster-glb-track@5", () => {
       expect(
         materialList.find((material) => material.name === name)?.extras?.outline,
       ).toBe(true);
-    }
-    for (const material of materialList) {
-      if (material.name.startsWith("tree_")) {
-        expect(material.extras?.outline).toBe(false);
-      }
     }
     expect(
       materialList.find((material) => material.name === "asphalt")?.extras?.outline,
@@ -599,6 +595,51 @@ describe("lapster-glb-track@5", () => {
     expect(bundle.manifest.surfaces.map((surface) => surface.name)).toContain("wall");
     expect(bundle.manifest.surfaces.find((surface) => surface.name === "wall")?.materials)
       .toEqual(["wall"]);
+
+    const treeProps = track.props!.filter((prop) => prop.kind === "tree");
+    expect(treeProps.length).toBeGreaterThan(0);
+    expect(bundle.manifest.trees).toHaveLength(treeProps.length);
+    bundle.manifest.trees!.forEach((tree, index) => {
+      const prop = treeProps[index]!;
+      const placement = coniferCardPlacement(prop);
+      expect(tree.position).toEqual(prop.position);
+      expect(tree.yaw).toBeCloseTo(placement.yaw, 9);
+      expect(tree.width).toBeCloseTo(placement.width, 9);
+      expect(tree.height).toBeCloseTo(placement.height, 9);
+      expect(tree.variant).toBe(placement.variant);
+      expect(Number.isInteger(tree.variant)).toBe(true);
+      expect(tree.variant).toBeGreaterThanOrEqual(0);
+      expect(tree.variant).toBeLessThanOrEqual(3);
+    });
+
+    const meshes = gltf.meshes as Array<{
+      name: string;
+      primitives: Array<{ indices: number }>;
+    }>;
+    const accessors = gltf.accessors as Array<{ count: number }>;
+    const colProp = meshes.find((mesh) => mesh.name === "col_prop")!;
+    const colPropTriangles =
+      accessors[colProp.primitives[0]!.indices]!.count / 3;
+    const expectedCollisionTriangles = track.props!
+      .filter(
+        (prop) =>
+          prop.collision &&
+          prop.kind !== "armco_post" &&
+          prop.kind !== "fence_post",
+      )
+      .reduce(
+        (total, prop) => total + (prop.kind === "tree" ? 20 : 12),
+        0,
+      );
+    expect(colPropTriangles).toBe(expectedCollisionTriangles);
+    expect(colPropTriangles).toBeGreaterThanOrEqual(
+      20 * treeProps.filter((prop) => prop.collision).length,
+    );
+  });
+
+  it("omits trees from legacy tracks without tree props", () => {
+    const manifest = exportLapsterGlbTrack(validTrack()).manifest;
+    expect(manifest.trees).toBeUndefined();
   });
 
   it("refuses to export an invalid track", () => {

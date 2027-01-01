@@ -1,7 +1,7 @@
 # Performance baseline — pre-v1
 
-Status: baseline captured before spline/terrain work; kerb and v1-G5 results appended. The current `@4` bundles add a visual-only racing-line mesh and layered conifers; the v1-G5 timing rows below predate both refreshes.
-Date: 2026-11-18 (v1-G5 refresh; racing-line and layered-conifer notes added).
+Status: baseline captured before spline/terrain work; kerb and v1-G5 results appended. The `@4` bundles added a visual-only racing-line mesh and layered conifers; the v1-G5 timing rows below predate both refreshes. Conifer trees now export as lightweight Klamtii card placements in the manifest `trees` array (D24), not 3D visual meshes.
+Date: 2026-11-18 (v1-G5 refresh; racing-line and layered-conifer notes added; D24 conifer note 2027-01-01).
 
 ## Environment
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { exportLapsterGlbTrack } from "../export/lapster";
 import { bakeProject } from "./bake";
 import { parseProject } from "./project";
 import { validateBakedTrack } from "./validate-baked";
@@ -31,5 +32,20 @@ describe("fixture matrix", () => {
     expect(report.topology.overlapPairs).toHaveLength(0);
     expect(track.length).toBeGreaterThan(0);
     expect(track.surfaceGraph.indices.length % 3).toBe(0);
+
+    const bundle = exportLapsterGlbTrack(track);
+    expect(bundle.files.map((file) => file.name)).toEqual([
+      "track.glb",
+      "track.json",
+    ]);
+    expect(bundle.manifest.schema).toBe("sim-track-glb-v2");
+    const treeCount = (track.props ?? []).filter(
+      (prop) => prop.kind === "tree",
+    ).length;
+    if (treeCount > 0) {
+      expect(bundle.manifest.trees).toHaveLength(treeCount);
+    } else {
+      expect(bundle.manifest.trees).toBeUndefined();
+    }
   });
 });
